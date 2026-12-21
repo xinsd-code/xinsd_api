@@ -1,0 +1,1014 @@
+# 正式接口模块功能事实表
+# 证据三栏独立：source_evidence（源码推断）/ runtime_observations（运行观察）/ business_confirmations（业务确认），不互充。
+# 基线无 git，以扫描日期 + 文件路径 + symbol 定位；行号仅辅助、可能漂移。
+# 双进程说明：管理进程 OfficialApiController（8080）；运行时进程 OfficialRuntimeController（OfficialRuntimeApplication，profile=runtime，8081，RuntimeExclusionFilter 排除全部管理 Controller 与 SessionFilter）。
+
+module: official
+module_title: 正式接口（/open 对外服务）
+baseline: 2026-11-07 扫描；本工作区无 git/SVN，证据以「文件路径 + symbol」定位，行号辅助。
+
+features:
+
+  - feature_id: F-OFFICIAL-LIST
+    name: 正式接口列表
+    module: official
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-api"]
+      ui_entry: 侧边栏「发布管理 → 正式接口」
+      evidence:
+        - file: frontend/src/app/official-api/page.tsx
+          symbol: page
+          note: 列表 + 统计卡 + 来源筛选（Mock/DB API/API 转发/API 接入）+ 分页 10/20/50（前端分页）；行内启停开关、「有新版本 vN」提示、上架新版本、复制 cURL、契约导出、版本历史、调用记录
+    backend:
+      apis: ["GET /api/official-apis"]
+      permission: 管理会话（security/SessionFilter.java 拦 /api/**）
+      rules:
+        - 列表走 RouteCache 缓存（backend/src/main/java/com/xinsd/apiforge/module/official/OfficialApiService.java#list）
+        - 每条含 sourceVersion（按生效快照内容反查源版本历史，不落库）与 sourceLatestVersion（「有新版本」提醒）（OfficialApiService#toSummary）
+      states: []
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/official/OfficialApiService.java
+          symbol: OfficialApiService#list / #toSummary
+          note: 读 official_apis（内存缓存），无专门错误码
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/official.md"]
+    related_test_cases: ["TC-OFFICIAL-19"]
+    runtime_observations:
+      - environment: 本机隔离环境 backend 8080 + frontend 3000（2026-11-07）
+        role: 匿名会话（登录未启用模式）
+        data: 本机开发库既有数据（正式接口 12 条：Mock 4 / DB API 3 / API 转发 5 / API 接入 0）
+        actions: 浏览器走查访问 /official-api 列表页
+        observed_result: 统计卡（全部 12/开放中 12/已下架 0/分组 2）、来源筛选、「调用日志已连接」徽标、行内 v1 徽标/上架新版本/查看详情均正常渲染，无白屏/报错
+        evidence_paths: ["docs/evidence/shots-20261107/07-official-api.png"]
+        execution_status: 通过（走查级，非全功能回归）
+    business_confirmations: []
+
+  - feature_id: F-OFFICIAL-PUBLISH
+    name: 上架 / 上架新版本（版本快照冻结）
+    module: official
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-api"]
+      ui_entry: 列表页「上架接口」（PublishDialog）与行内「上架新版本」（RepublishDialog）
+      evidence:
+        - file: frontend/src/app/official-api/page.tsx
+          symbol: PublishDialog
+          note: 按 source tab 拉取 GET /api/mocks | /api/db-apis | /api/forwards | /api/api-client，POST /api/official-apis
+        - file: frontend/src/app/official-api/page.tsx
+          symbol: RepublishDialog
+          note: 绑定版本选择——版本化来源拉 GET /api/{db-apis|forwards|api-client}/{sourceId}/versions 选版本上架；mock 无版本、冻结实时配置
+    backend:
+      apis: ["POST /api/official-apis"]
+      permission: 管理会话
+      rules:
+        - 入参 {sourceType, sourceId, sourceVersion?, comment?}；sourceType 白名单 mock/db-api/forward/api-client（OfficialApiService#publish）
+        - db-api/forward/api-client 从未发布过版本禁止上架；mock 无版本概念，冻结实时配置+分组变量快照（OfficialApiService#publish L181-188）
+        - 快照冻结：目标接口配置、forward 的 targetSnapshot 与 fetch 节点 targetSnapshot、分组变量 groupVarsSnapshot（OfficialApiService#loadSnapshot/#freezeFetchTargets）
+        - 首次上架定对外路径（源路径剥运行时前缀，normalizePath）；(method,path) 冲突 400；再次上架路径保持稳定、method 跟随源且重新查冲突
+        - 内容相同的上架静默不生成新版本（JSON 树语义比较，saveVersion L1060-1073），不报错——与编排发布版本 400 相反（shared rule：见 F-FWD-PUBLISH-VERSION；GAP-06）
+        - 生效版本一律对齐最新版本（自愈半失败状态）（publish L232-235）
+        - 流式 Mock 目标的编排禁上架（shared rule：流式禁编排见 F-FWD-CREATE；本模块为第 5 处拦截点，GAP-07）
+        - 版本解析统一规则（sourceVersion 固定/跟随最新）shared rule：see F-DBAPI-RUNTIME
+      states: 源接口（需已发布版本）→ 上架生成 v1 快照（official_api_versions）→ 上架新版本生成 vN；内容相同则静默维持当前版本
+      exceptions:
+        - "400 \"请选择要上架的接口\"（sourceId 缺省）"
+        - "400 \"该DB API尚未发布任何版本，无法上架；请先在「DB API」模块发布版本\"（API 编排/API 接入同口径，label 随来源变化）"
+        - "400 \"流式接口暂不支持接入 API 编排（<Mock 名>）\"（上架含流式 Mock 目标的编排，OfficialApiService#loadSnapshot L880-882、#freezeFetchTargets L956-960）"
+        - "400 \"对外路径 /open<path>（METHOD）已被正式接口「<名称>」占用\"（OfficialApiService#ensurePathAvailable L1039）"
+        - "404 源接口不存在"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/official/OfficialApiService.java
+          symbol: OfficialApiService#publish / #loadSnapshot / #freezeFetchTargets / #saveVersion / #ensurePathAvailable
+          note: 写 official_apis、official_api_versions；RouteCache 失效；版本变化时按新旧快照清 Redis 缓存（evictSnapshotCache：自持+快照内继承+fetch 节点实例）
+      no_ui_note: ""
+    gaps:
+      - 「内容相同静默不生成新版本」与历史文档「内容相同报 400」口径相反，历史文档已过期（GAP-06）
+    requirement_ids: []
+    open_questions:
+      - comment 字段长度上限等业务约束无依据，待核对
+    related_manual_pages: ["docs/manual/official.md"]
+    related_test_cases: ["TC-OFFICIAL-01", "TC-OFFICIAL-02", "TC-OFFICIAL-03", "TC-OFFICIAL-04", "TC-OFFICIAL-05"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-OFFICIAL-GET
+    name: 正式接口详情（概要）
+    module: official
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-api"]
+      ui_entry: 列表页各操作前置（启停/删除/上架新版本/复制 cURL）
+      evidence:
+        - file: frontend/src/app/official-api/page.tsx
+          symbol: page
+          note: GET /api/official-apis/{id}
+    backend:
+      apis: ["GET /api/official-apis/{id}"]
+      permission: 管理会话
+      rules: []
+      states: []
+      exceptions:
+        - "404 \"正式接口不存在\"（OfficialApiService#require）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/official/OfficialApiService.java
+          symbol: OfficialApiService#get / #require
+          note: 只读 official_apis
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/official.md"]
+    related_test_cases: ["TC-OFFICIAL-24"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-OFFICIAL-DETAIL
+    name: 详情页数据（概要+生效快照+缓存配置）
+    module: official
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-api/[id]"]
+      ui_entry: 列表行「查看详情」进入；无侧边栏入口（正式接口高亮）
+      evidence:
+        - file: frontend/src/app/official-api/[id]/page.tsx
+          symbol: page
+          note: 四 tab 接口配置/运行调试/接口文档/历史版本（+编排版本 tab，sourceType==='forward'）；hero 区跳转按钮（原始接口/调用统计/链路追踪）与 QPS 峰值图、调用趋势图
+    backend:
+      apis: ["GET /api/official-apis/{id}/detail"]
+      permission: 管理会话
+      rules:
+        - 返回 sourceConfig（生效版本快照）+ sourceConfigVersion/Comment + 自持 redisConfig（OfficialApiService#detail）
+      states: []
+      exceptions:
+        - "404 \"正式接口不存在\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/official/OfficialApiService.java
+          symbol: OfficialApiService#detail
+          note: 读 official_apis、official_api_versions
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/official.md"]
+    related_test_cases: []
+    runtime_observations:
+      - environment: 本机隔离环境 backend 8080 + frontend 3000（2026-11-07）
+        role: 匿名会话（登录未启用模式）
+        data: 本机开发库既有正式接口
+        actions: 浏览器走查点击列表行进入 /official-api/{id} 详情页
+        observed_result: 四 tab（接口配置/运行调试/接口文档/历史版本）、生效版本配置快照、调用统计/链路追踪跳转均正常渲染
+        evidence_paths: ["docs/evidence/shots-20261107/15-official-detail.png"]
+        execution_status: 通过（走查级，非全功能回归）
+    business_confirmations: []
+
+  - feature_id: F-OFFICIAL-DELETE
+    name: 下架并删除
+    module: official
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-api"]
+      ui_entry: 列表行删除（确认文案含「对外调用立即 404」）
+      evidence:
+        - file: frontend/src/app/official-api/page.tsx
+          symbol: page
+          note: DELETE /api/official-apis/{id}
+    backend:
+      apis: ["DELETE /api/official-apis/{id}"]
+      permission: 管理会话
+      rules:
+        - 删 official_apis + 全部版本（official_api_versions）+ 项目应用绑定（project_app_apis），清生效快照缓存（OfficialApiService#delete）
+        - 本模块是引用方（源接口被上架时反向受删除保护），自身删除不走 requireApiDeletable（shared rule：源接口删除保护 see F-DEP-REPORT）
+      states: 开放中 → 已删除（/open 运行时立即 404）
+      exceptions:
+        - "404 \"正式接口不存在\"（删除 0 行）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/official/OfficialApiService.java
+          symbol: OfficialApiService#delete
+          note: 三表删除 + Redis 清理 + RouteCache 失效
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/official.md"]
+    related_test_cases: ["TC-OFFICIAL-19"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-OFFICIAL-TOGGLE
+    name: 启停开关
+    module: official
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-api"]
+      ui_entry: 列表行内启用开关
+      evidence:
+        - file: frontend/src/app/official-api/page.tsx
+          symbol: page
+          note: POST /api/official-apis/{id}/toggle
+    backend:
+      apis: ["POST /api/official-apis/{id}/toggle"]
+      permission: 管理会话
+      rules:
+        - enabled 1↔0（OfficialApiService#toggle）；停用后 /open 运行时 404「正式接口已下架」
+      states: 开放中 ↔ 已下架（列表统计卡「开放中/已下架」随之变化）
+      exceptions:
+        - "404 \"正式接口不存在\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/official/OfficialApiService.java
+          symbol: OfficialApiService#toggle
+          note: RouteCache 失效
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/official.md"]
+    related_test_cases: ["TC-OFFICIAL-11"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-OFFICIAL-CACHE-CONFIG
+    name: 自持 Redis 结果缓存配置
+    module: official
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-api/[id]"]
+      ui_entry: 详情页缓存配置卡（lib/redis-cache-config.ts 仅被本页引用）
+      evidence:
+        - file: frontend/src/app/official-api/[id]/page.tsx
+          symbol: page
+          note: PUT /api/official-apis/{id}/cache-config；全部来源可用；流式响应禁开，配置卡禁用
+    backend:
+      apis: ["PUT /api/official-apis/{id}/cache-config"]
+      permission: 管理会话
+      rules:
+        - body 为缓存配置对象（或 {redisConfig:…}），null/空=关闭；RedisConfigs.validate 校验；enabled 时 instanceId 必须是 redis 类型数据源（OfficialApiService#updateCacheConfig）
+        - 全部来源类型可用；流式响应运行时跳过缓存（cachedDispatch 对 isStream 快照直接 dispatch，shared rule：流式禁编排 see F-FWD-CREATE）
+        - 换实例/换 Key 规则先清旧配置名下的缓存（updateCacheConfig L153-158）
+        - 仅缓存 2xx；命中还原状态码/Content-Type（运行时 cachedDispatch，见 F-OFFICIAL-OPEN-RUNTIME）
+      states: 未启用 → 启用（official_apis.redis_config）→ 关闭/换实例换 Key（先清旧缓存）
+      exceptions:
+        - "400 RedisConfigs.validate 校验文案"
+        - "400 \"请选择有效的 Redis 数据源\"（OfficialApiService.java#L150）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/official/OfficialApiService.java
+          symbol: OfficialApiService#updateCacheConfig
+          note: official_apis.redis_config 列（V18 迁移：Redis 缓存自 db_apis 迁出）；RouteCache 失效；Redis evict
+      no_ui_note: ""
+    gaps:
+      - db-api 页面残留「Redis 缓存配置」文案但无表单（GAP-02，V18 迁移后 Redis 缓存仅本模块持有）——本模块为唯一落点
+    requirement_ids: []
+    open_questions:
+      - 缓存 TTL/Key 规则的业务默认值无材料依据，待核对
+    related_manual_pages: ["docs/manual/official.md"]
+    related_test_cases: ["TC-OFFICIAL-16", "TC-OFFICIAL-17", "TC-OFFICIAL-18"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-OFFICIAL-VERSIONS
+    name: 版本历史
+    module: official
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-api/[id]"]
+      ui_entry: 详情页历史版本 tab（VersionHistoryDialog）
+      evidence:
+        - file: frontend/src/app/official-api/page.tsx
+          symbol: VersionHistoryDialog
+          note: GET /api/official-apis/{id}/versions；版本差异 JsonDiffView（相邻更小版本快照对比）
+    backend:
+      apis: ["GET /api/official-apis/{id}/versions"]
+      permission: 管理会话
+      rules:
+        - 每条含 active（是否生效版本）（OfficialApiService#versions）
+      states: []
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/official/OfficialApiService.java
+          symbol: OfficialApiService#versions
+          note: 只读
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/official.md"]
+    related_test_cases: ["TC-OFFICIAL-12"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-OFFICIAL-VERSION-GET
+    name: 版本详情（含快照 config）
+    module: official
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-api/[id]"]
+      ui_entry: 详情页版本 diff/预览
+      evidence:
+        - file: frontend/src/app/official-api/[id]/page.tsx
+          symbol: page
+          note: GET /api/official-apis/{id}/versions/{vid}
+    backend:
+      apis: ["GET /api/official-apis/{id}/versions/{versionId}"]
+      permission: 管理会话
+      rules: []
+      states: []
+      exceptions:
+        - "404 \"版本不存在\"（versionMapper.findById 缺失）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/official/OfficialApiService.java
+          symbol: OfficialApiService（版本详情端点）
+          note: 只读
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/official.md"]
+    related_test_cases: []
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-OFFICIAL-RESTORE-SOURCE
+    name: 用快照还原来源接口
+    module: official
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-api/[id]"]
+      ui_entry: 详情页历史版本 tab（page.tsx:463）
+      evidence:
+        - file: frontend/src/app/official-api/[id]/page.tsx
+          symbol: page
+          note: POST .../versions/{vid}/restore-source
+    backend:
+      apis: ["POST /api/official-apis/{id}/versions/{versionId}/restore-source"]
+      permission: 管理会话
+      rules:
+        - 剥离冻结键（groupVarsSnapshot/targetSnapshot/id/createdAt/updatedAt + fetch 节点 targetSnapshot，sourceConfigFromSnapshot）后覆盖源 mock/db-api/forward/api-client 当前配置；对外行为不变（OfficialApiService#restoreSourceFromVersion）
+      states: 正式接口版本快照 → 来源接口主表被覆盖（official 不动）
+      exceptions:
+        - "404 \"版本不存在\""
+        - "400 \"不支持的来源类型\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/official/OfficialApiService.java
+          symbol: OfficialApiService#restoreSourceFromVersion
+          note: 写来源接口各表
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/official.md"]
+    related_test_cases: ["TC-OFFICIAL-14"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-OFFICIAL-CLONE-SOURCE
+    name: 用快照新建来源备份
+    module: official
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-api/[id]"]
+      ui_entry: 详情页历史版本 tab（page.tsx:481）
+      evidence:
+        - file: frontend/src/app/official-api/[id]/page.tsx
+          symbol: page
+          note: POST .../versions/{vid}/clone-source
+    backend:
+      apis: ["POST /api/official-apis/{id}/versions/{versionId}/clone-source"]
+      permission: 管理会话
+      rules:
+        - 不覆盖原接口；名称追加「（vN 备份）」、路径追加 -v{N}bak{4位} 后缀；快照移除 id 后按来源类型 create（OfficialApiService#cloneSourceFromVersion）
+      states: 版本快照 → 来源表新增记录
+      exceptions:
+        - "404 \"版本不存在\""
+        - "400 \"不支持的来源类型\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/official/OfficialApiService.java
+          symbol: OfficialApiService#cloneSourceFromVersion
+          note: 来源表 insert
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/official.md"]
+    related_test_cases: ["TC-OFFICIAL-15"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-OFFICIAL-VERSION-DELETE
+    name: 删除历史版本
+    module: official
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: []
+      ui_entry: ""
+      evidence: []
+    backend:
+      apis: ["DELETE /api/official-apis/{id}/versions/{versionId}"]
+      permission: 管理会话
+      rules:
+        - 生效版本不可删（OfficialApiService#deleteVersion）；删除后 RouteCache 失效
+      states: 非生效历史版本 → 删除
+      exceptions:
+        - "400 \"生效版本不能删除；请先回退到其他版本再删除\"（OfficialApiService.java#L356）"
+        - "404 \"版本不存在\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/official/OfficialApiService.java
+          symbol: OfficialApiService#deleteVersion
+          note: 后端能力
+      no_ui_note: 前端未检索到调用方（GAP-03）：可能为纯后端/预留能力，待核对
+    gaps:
+      - 无前端调用方，归入 GAP-03（cross-ref docs/gaps.md GAP-03）
+    requirement_ids: []
+    open_questions:
+      - 是否需要补前端入口（如版本面板删除按钮），待产品确认
+    related_manual_pages: ["docs/manual/official.md"]
+    related_test_cases: ["TC-OFFICIAL-13"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-OFFICIAL-ROLLBACK
+    name: 回退生效版本
+    module: official
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-api/[id]"]
+      ui_entry: 详情页历史版本 tab（VersionHistoryDialog）
+      evidence:
+        - file: frontend/src/app/official-api/[id]/page.tsx
+          symbol: page
+          note: POST .../versions/{vid}/rollback
+    backend:
+      apis: ["POST /api/official-apis/{id}/versions/{versionId}/rollback"]
+      permission: 管理会话
+      rules:
+        - 回退=切生效指针，历史版本不变（OfficialApiService#rollback）；快照 method 变化时重查 (method,path) 冲突；清新旧快照缓存
+      states: 生效版本 vN → 指针切至目标版本（/open 行为随之变化）
+      exceptions:
+        - "400 \"该版本已是生效版本\"（OfficialApiService.java#L370）"
+        - "404 \"正式接口不存在\" / \"版本不存在\""
+        - "(method,path) 冲突 400（同 F-OFFICIAL-PUBLISH 文案）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/official/OfficialApiService.java
+          symbol: OfficialApiService#rollback
+          note: official_apis.current_version；RouteCache 失效；Redis evict
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/official.md"]
+    related_test_cases: ["TC-OFFICIAL-12", "TC-OFFICIAL-13"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-OFFICIAL-CALL-LOGS
+    name: 调用记录查询（ES）
+    module: official
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-trace", "/official-api"]
+      ui_entry: 调用追踪页调用明细；正式接口列表行「调用记录」（CallHistoryDialog）
+      evidence:
+        - file: frontend/src/app/official-trace/page.tsx
+          symbol: page
+          note: GET /api/official-call-logs?…；筛选（时间 1h/24h/7d/全部、状态、接口、项目、关键词）、分页 25/页、视图/页码落 URL 查询参数
+    backend:
+      apis: ["GET /api/official-call-logs"]
+      permission: 管理会话
+      rules:
+        - 入参 officialApiId/projectAppId/status(all|success|failure)/keyword/from/to/page(1)/size(20)；projectAppId 非空先确认项目存在
+        - 存 ES（OfficialCallLogStore.search）；项目参数只保留使用该项目密钥的调用；ES disabled 时停采停查
+      states: []
+      exceptions:
+        - "404 \"项目应用不存在\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/official/OfficialApiService.java
+          symbol: OfficialApiService（调用记录端点）
+          note: 读 ES 索引 ${APP_ES_CALL_INDEX:apiforge-official-calls}
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/official.md"]
+    related_test_cases: ["TC-OFFICIAL-21"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-OFFICIAL-CALL-LOGS-STATUS
+    name: ES 采集状态
+    module: official
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-api", "/official-trace"]
+      ui_entry: 两页健康展示徽标（列表页观察到「调用日志已连接」）
+      evidence:
+        - file: frontend/src/app/official-api/page.tsx
+          symbol: page
+          note: GET /api/official-call-logs/status
+    backend:
+      apis: ["GET /api/official-call-logs/status"]
+      permission: 管理会话
+      rules: []
+      states: []
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/official/OfficialApiController.java
+          symbol: OfficialApiController（status 端点）
+          note: 只读
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/official.md"]
+    related_test_cases: []
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-OFFICIAL-CALL-LOGS-STATS
+    name: 调用统计（总量/失败率/分位/Top 错误/慢调用样本）
+    module: official
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-trace"]
+      ui_entry: 调用追踪页「调用统计」tab 汇总视图
+      evidence:
+        - file: frontend/src/app/official-trace/page.tsx
+          symbol: StatsPanel
+          note: GET /api/official-call-logs/stats?…
+    backend:
+      apis: ["GET /api/official-call-logs/stats"]
+      permission: 管理会话；projectAppId 校验同 F-OFFICIAL-CALL-LOGS
+      rules: []
+      states: []
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/official/OfficialApiService.java
+          symbol: OfficialApiService（stats 端点）
+          note: 读 ES
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/official.md"]
+    related_test_cases: ["TC-OFFICIAL-21"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-OFFICIAL-CALL-LOGS-STATS-BY-API
+    name: 按接口分组统计
+    module: official
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: []
+      ui_entry: ""
+      evidence: []
+    backend:
+      apis: ["GET /api/official-call-logs/stats/by-api"]
+      permission: 管理会话
+      rules:
+        - 单次 ES 聚合，供「按接口」视图批量渲染卡片
+      states: []
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/official/OfficialApiService.java
+          symbol: OfficialApiService（stats/by-api 端点）
+          note: 后端能力
+      no_ui_note: 前端未检索到 URL 调用（GAP-03）；frontend-findings L173 声称 /official-trace「按接口」视图使用该端点，与 backend 探索结论冲突，两路证据不一致待核对
+    gaps:
+      - 归入 GAP-03（cross-ref docs/gaps.md GAP-03）；前端/backend 两路探索对该端点是否有调用方结论相反
+    requirement_ids: []
+    open_questions:
+      - /official-trace「按接口」视图实际调用的是 stats/by-api 还是其他端点，待核对
+    related_manual_pages: ["docs/manual/official.md"]
+    related_test_cases: []
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-OFFICIAL-CALL-LOGS-COUNTS
+    name: 六窗滚动调用量
+    module: official
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: []
+      ui_entry: ""
+      evidence: []
+    backend:
+      apis: ["GET /api/official-call-logs/counts"]
+      permission: 管理会话
+      rules: []
+      states: []
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/official/OfficialApiService.java
+          symbol: OfficialApiService（counts 端点）
+          note: 后端能力
+      no_ui_note: 前端未检索到直接调用，页面疑似经 live-counts 覆盖（GAP-03，待核对）
+    gaps:
+      - 归入 GAP-03（cross-ref docs/gaps.md GAP-03）
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/official.md"]
+    related_test_cases: []
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-OFFICIAL-CALL-LOGS-QPS-SERIES
+    name: QPS 时间序列
+    module: official
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: []
+      ui_entry: ""
+      evidence: []
+    backend:
+      apis: ["GET /api/official-call-logs/qps-series"]
+      permission: 管理会话
+      rules:
+        - from 必填
+      states: []
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/official/OfficialApiService.java
+          symbol: OfficialApiService（qps-series 端点）
+          note: 后端能力
+      no_ui_note: 前端未检索到调用（GAP-03）；详情页图表实际使用 qps-peak-trend/trend
+    gaps:
+      - 归入 GAP-03（cross-ref docs/gaps.md GAP-03）
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/official.md"]
+    related_test_cases: []
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-OFFICIAL-LIVE-COUNTS
+    name: 实时窗口统计（调用量+峰值 QPS）
+    module: official
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-api", "/official-trace"]
+      ui_entry: 正式接口列表页窗口统计；调用追踪页实时窗口
+      evidence:
+        - file: frontend/src/app/official-trace/page.tsx
+          symbol: page
+          note: GET /api/official-call-logs/live-counts?…
+    backend:
+      apis: ["GET /api/official-call-logs/live-counts"]
+      permission: 管理会话
+      rules:
+        - 分钟/小时窗口优先取进程内计数器（OfficialCallMetrics，先于异步 ES 落库），本地为 0 时保留 ES 值防重启清零（OfficialApiController#paintLive、#overlayLive）
+        - 响应带 sources（live/es）
+      states: []
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/official/OfficialApiController.java
+          symbol: OfficialApiController#paintLive / #overlayLive
+          note: 进程内计数器 + ES 双源
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/official.md"]
+    related_test_cases: ["TC-OFFICIAL-21"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-OFFICIAL-PROJECT-WINDOWS
+    name: 项目维度窗口统计
+    module: official
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-trace"]
+      ui_entry: 调用追踪页 StatsPanel
+      evidence:
+        - file: frontend/src/app/official-trace/page.tsx
+          symbol: StatsPanel
+          note: GET /api/official-call-logs/project-windows?…
+    backend:
+      apis: ["GET /api/official-call-logs/project-windows"]
+      permission: 管理会话；projectAppId 必填且项目须存在
+      rules:
+        - 合并 projectAppApiMapper 绑定 id 与 ES 命中 id；已删除接口显示「已删除的接口」
+      states: []
+      exceptions:
+        - "404 \"项目应用不存在\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/official/OfficialApiService.java
+          symbol: OfficialApiService（project-windows 端点）
+          note: 读 ES + project_app_apis
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/official.md"]
+    related_test_cases: []
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-OFFICIAL-QPS-PEAK-TREND
+    name: 峰值 QPS 趋势折线
+    module: official
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-api/[id]", "/official-trace"]
+      ui_entry: 详情页 hero 区 QPS 峰值图；调用追踪页图表
+      evidence:
+        - file: frontend/src/app/official-api/[id]/page.tsx
+          symbol: QpsChart
+          note: GET /api/official-call-logs/qps-peak-trend
+    backend:
+      apis: ["GET /api/official-call-logs/qps-peak-trend"]
+      permission: 管理会话；granularity/timeZone 必填
+      rules: []
+      states: []
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/official/OfficialApiService.java
+          symbol: OfficialApiService（qps-peak-trend 端点）
+          note: 读 ES
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/official.md"]
+    related_test_cases: []
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-OFFICIAL-QPS-PEAKS
+    name: 五窗滚动峰值 QPS
+    module: official
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: []
+      ui_entry: ""
+      evidence: []
+    backend:
+      apis: ["GET /api/official-call-logs/qps-peaks"]
+      permission: 管理会话
+      rules: []
+      states: []
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/official/OfficialApiService.java
+          symbol: OfficialApiService（qps-peaks 端点）
+          note: 后端能力
+      no_ui_note: 前端未检索到直接调用（GAP-03）
+    gaps:
+      - 归入 GAP-03（cross-ref docs/gaps.md GAP-03）
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/official.md"]
+    related_test_cases: []
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-OFFICIAL-TREND
+    name: 调用量趋势（day/month/year）
+    module: official
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-api/[id]", "/official-trace"]
+      ui_entry: 详情页 hero 区调用趋势图；调用追踪页图表
+      evidence:
+        - file: frontend/src/app/official-api/[id]/page.tsx
+          symbol: CallTrendChart
+          note: GET /api/official-call-logs/trend
+    backend:
+      apis: ["GET /api/official-call-logs/trend"]
+      permission: 管理会话；granularity/timeZone 必填
+      rules: []
+      states: []
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/official/OfficialApiService.java
+          symbol: OfficialApiService（trend 端点）
+          note: 读 ES
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/official.md"]
+    related_test_cases: []
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-OFFICIAL-AI-DIAGNOSE
+    name: AI 调用诊断
+    module: official
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-trace"]
+      ui_entry: 调用追踪页 AiDiagnoseDialog（aggregate 总体 / single 单次调用；时间窗 60/1440/10080 分钟；模型下拉来自模型管理）
+      evidence:
+        - file: frontend/src/app/official-trace/page.tsx
+          symbol: AiDiagnoseDialog
+          note: POST /api/official-call-logs/ai-diagnose
+    backend:
+      apis: ["POST /api/official-call-logs/ai-diagnose"]
+      permission: 管理会话；AI 限流 30 次/分钟（security/RateLimitFilter.java AI_POSTS）
+      rules:
+        - 入参 {selectedModel?, callId?|officialApiId?, projectAppId?, windowMinutes?}；windowMinutes 钳制 [5,10080]
+        - callId 非空=单条调用诊断（含链路），否则按接口+窗口聚合诊断；未指定模型回退「模型管理」默认对话模型（OfficialApiService#diagnose）
+        - 送 LLM 前对 requestBody/responseSnippet/errorMessage 脱敏并截断 1024（redactDocForAi，注释「/open 是匿名入口，调用方数据视为不可信」）
+      states: []
+      exceptions:
+        - "模型未配置明确报错（OfficialApiService#diagnose L729-732）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/official/OfficialApiService.java
+          symbol: OfficialApiService#diagnose
+          note: 读 ES；调 LLM
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/official.md"]
+    related_test_cases: ["TC-OFFICIAL-23"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-OFFICIAL-OPEN-RUNTIME
+    name: /open/** 对外调用入口（管理进程数据面）
+    module: official
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: []
+      ui_entry: ""
+      evidence: []
+    backend:
+      apis: ["ANY /open/**"]
+      permission: ApiForgeKeyFilter（/open → kind=official）：项目应用永久密钥（须启用、绑定该接口，ProjectAppService#gateOfficial）或 12 小时临时密钥（runtime-keys kind=official）；内部令牌 X-Api-Forge-Internal 直接放行；不走 SessionFilter 也不拦 /api 会话
+      rules:
+        - 按「生效版本快照」执行（mock/db-api/forward/api-client 四种 dispatch，OfficialApiService#dispatch）；api-client 源复用 forward 执行分支
+        - 未匹配 404；已下架 404；无生效版本 404（OfficialApiService#runtime）
+        - 自持 Redis 结果缓存：全来源可用、仅非流式且 enabled、仅缓存 2xx，命中还原状态码/Content-Type（cachedDispatch）
+        - 调用日志异步入 ES + 进程内实时计数（logCall），body/响应片段截断 4000，错误信息脱敏
+        - 流式响应经 MockRuntime.writeStreamingTo 直接写 servlet 输出流（OfficialApiController#runtime L296-301）
+        - 请求属性 apiForge.projectAppId 由 ApiForgeKeyFilter 注入，供 ProjectQuotaFilter 做项目配额（shared rule：配额准入 see F-PROJAPP）
+        - 临时密钥签发时固化 method+runtimePath，与网关校验同口径（shared rule：版本/路径解析 see F-RKEY-ISSUE）
+      states: 开放中（按生效快照执行）→ 停用/删除后 404；回退版本后指针即生效
+      exceptions:
+        - "401 \"缺少 api-forge-key\" / \"api-forge-key 无效或已过期\"（module/access/ApiForgeKeyService.java#L197/#L201；RUN-GATE-01 观察）"
+        - "404 {\"error\":\"No matching official API found\"}（OfficialApiService.java#L444）"
+        - "404 \"正式接口已下架\"（L456）；404 \"正式接口暂无生效版本\"（L463）"
+        - "ApiException 透传状态码、IllegalArgumentException 400、其余 500（runtime L477-479 注释与 GlobalExceptionHandler 一致）"
+        - "429 项目配额超限带 Retry-After（ProjectQuotaFilter）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/official/OfficialApiService.java
+          symbol: OfficialApiService#runtime / #dispatch / #cachedDispatch / #logCall
+          note: ES、Redis、进程内计数器
+      no_ui_note: 无 UI 能力（外部调用方）；平台内调试走 debug-run / proxy
+    gaps: []
+    requirement_ids: []
+    open_questions:
+      - 生产环境密钥分发与轮换流程无材料依据，待核对
+    related_manual_pages: ["docs/manual/official.md"]
+    related_test_cases: ["TC-OFFICIAL-07", "TC-OFFICIAL-08", "TC-OFFICIAL-09", "TC-OFFICIAL-10", "TC-OFFICIAL-11", "TC-OFFICIAL-12", "TC-OFFICIAL-16", "TC-OFFICIAL-17", "TC-OFFICIAL-19"]
+    runtime_observations:
+      - environment: 本机隔离环境，curl 直连 backend 8080（2026-11-07，RUN-GATE-01）
+        role: 匿名外部调用方（无会话）
+        data: 既有 /open/chat/completions 正式接口
+        actions: "①POST /open/chat/completions 无 key；②同路径伪造 key；③GET /open/nonexistent-path-xyz 无 key"
+        observed_result: "①401 {\"error\":\"缺少 api-forge-key\"}；②{\"error\":\"api-forge-key 无效或已过期\"}（HTTP 状态未记录，待核对）；③无 key 访问不存在路径同样先报「缺少 api-forge-key」→ 鉴权先于路由匹配"
+        evidence_paths: ["docs/evidence/runtime-observations.md#RUN-GATE-01"]
+        execution_status: 通过（鉴权链路观察级）
+    business_confirmations: []
+
+  - feature_id: F-OFFICIAL-DEBUG-RUN
+    name: 平台内试运行（debug-run）
+    module: official
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-api/[id]"]
+      ui_entry: 详情页「运行调试」tab（page.tsx:319）；JSON 请求体预填自来源定义（mock 匹配条件 / api-client 模板），双视图
+      evidence:
+        - file: frontend/src/app/official-api/[id]/page.tsx
+          symbol: page
+          note: GET /api/official-apis/{id}/debug-run?<query>；另有版本试运行走 POST /api/db-apis/execute 或 /api/forwards/execute（预览口径，不读写线上缓存、不计统计）
+    backend:
+      apis: ["GET /api/official-apis/{id}/debug-run"]
+      permission: 管理会话即可，不需要 api-forge-key（Controller 注释 L304）
+      rules:
+        - 以该接口 externalPath 剥掉 /open 前缀构造 RuntimeRequest，执行口径（含缓存、日志、trace）与 /open 完全一致（debug-run L305-320）；流式同样写回 servlet
+      states: []
+      exceptions: 同 /open
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/official/OfficialApiController.java
+          symbol: OfficialApiController#debugRun
+          note: 会写调用日志/缓存（与 /open 同副作用）
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/official.md"]
+    related_test_cases: ["TC-OFFICIAL-20"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-OFFICIAL-HEALTH
+    name: 运行时进程健康检查（/health）
+    module: official
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: []
+      ui_entry: ""
+      evidence: []
+    backend:
+      apis: ["GET /health"]
+      permission: 公开（RuntimePathFilter 白名单）
+      rules:
+        - 返回 {status:"ok", service:"apiforge-runtime"}；仅存在于 OfficialRuntimeApplication（profile=runtime，端口 ${RUNTIME_PORT:8081}）
+      states: []
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/openruntime/OfficialRuntimeController.java
+          symbol: OfficialRuntimeController（/health）
+          note: 独立运行时进程专用
+      no_ui_note: 无 UI 能力；部署/启动方式待核对（gaps.md R-2：本批运行试点未覆盖运行时进程）
+    gaps:
+      - 运行时进程 8081 独立部署形态未运行验证（R-2），启动方式待核对
+    requirement_ids: []
+    open_questions:
+      - 运行时进程如何部署/启动（profile=runtime 的构建产物与进程管理方式），待核对
+    related_manual_pages: ["docs/manual/official.md"]
+    related_test_cases: ["TC-OFFICIAL-25"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-OFFICIAL-OPEN-RUNTIME-RT
+    name: /open/** 对外入口（独立运行时进程 8081）
+    module: official
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: []
+      ui_entry: ""
+      evidence: []
+    backend:
+      apis: ["ANY /open/**（8081）"]
+      permission: 与 OfficialApiController 的 /open/** 同一套 OfficialApiService.runtime；运行时进程排除管理平台全部 Controller 与 SessionFilter（RuntimeExclusionFilter）
+      rules:
+        - RuntimePathFilter 对非 /open、/health 路径直接 404（openruntime/RuntimePathFilter.java）
+        - 对允许的 CORS Origin 回显跨域头
+        - 与主进程行为差异仅进程隔离：无管理端点、无会话体系；管理进程也保留一份 /open/**（单进程开发/兜底）
+      states: []
+      exceptions: 同 F-OFFICIAL-OPEN-RUNTIME
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/openruntime/OfficialRuntimeController.java
+          symbol: OfficialRuntimeController（/open/**）
+        - file: backend/src/main/java/com/xinsd/apiforge/openruntime/RuntimePathFilter.java
+          symbol: RuntimePathFilter
+          note: 路径白名单
+      no_ui_note: 无 UI 能力（外部系统）；独立进程部署事实（8081）如实记录，启动方式待核对（R-2）
+    gaps:
+      - 本批运行试点未覆盖运行时进程（RUN-GATE-01 为 curl 直连 8080 管理进程），8081 行为未运行验证
+    requirement_ids: []
+    open_questions:
+      - 运行时进程 8081 与管理进程 8080 的 /open 双活/兜底策略（生产走哪个、如何分流），待核对
+    related_manual_pages: ["docs/manual/official.md"]
+    related_test_cases: ["TC-OFFICIAL-25"]
+    runtime_observations: []
+    business_confirmations: []
+
+coverage_summary:
+  total_features: 29
+  with_source_evidence: 29
+  runtime_verified: 3   # F-OFFICIAL-LIST、F-OFFICIAL-DETAIL 经 RUN-WALK-01 页面走查；F-OFFICIAL-OPEN-RUNTIME 经 RUN-GATE-01 鉴权观察
+  business_confirmed: 0 # 全部业务确认项均待确认
+
+# 跨模块共享规则备忘（本表引用不展开）：
+# - 流式禁编排：shared rule see F-FWD-CREATE（保存期主目标/fetch 节点 ×2、运行期 ×2、正式接口上架期 = 5 处拦截点，GAP-07）
+# - 版本解析统一规则：shared rule see F-DBAPI-RUNTIME（指定版本→快照/null→最新已发布/从未发布→实时配置）
+# - 源接口删除保护（被正式接口上架即拒删）：shared rule see F-DEP-REPORT
+# - 项目配额准入（并发/QPS/日额度，429 带 Retry-After）：shared rule see F-PROJAPP
+# - 「内容相同报 400」仅成立编排发布版本：see F-FWD-PUBLISH-VERSION（GAP-06）；本模块上架内容相同=静默不生成新版本

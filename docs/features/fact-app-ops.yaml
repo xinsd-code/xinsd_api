@@ -1,0 +1,821 @@
+# 应用与质量复合事实表：项目应用（projapp）+ 自动化测试中心（testcenter）
+# 复合表：module 字段区分 projapp / testcenter；功能 ID 前缀 F-PROJAPP-* / F-TESTC-*。
+# 证据三栏独立：source_evidence（源码推断）/ runtime_observations（运行观察）/ business_confirmations（业务确认），不互充。
+# 基线无 git，以扫描日期 + 文件路径 + symbol 定位；行号仅辅助、可能漂移。
+# 跨模块共享规则以「shared rule：see F-XXX-*」引用不展开；workspace 隔离不一致统一挂 GAP-11 cross-ref。
+
+module: app-ops
+module_title: 项目应用与自动化测试中心（应用与质量）
+baseline: 2026-11-07 扫描；本工作区无 git/SVN，证据以「文件路径 + symbol」定位，行号辅助。
+
+features:
+
+  # ─────────────── 项目应用（projapp）───────────────
+
+  - feature_id: F-PROJAPP-LIST
+    name: 项目应用列表查询
+    module: projapp
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/project-apps"]
+      ui_entry: 侧边栏「发布管理 → 项目应用」
+      evidence:
+        - file: frontend/src/app/project-apps/page.tsx
+          symbol: page
+          note: 左项目列表（搜索/新建/已启用徽标/绑定接口数）+ 右详情（密钥掩码显隐复制、启停开关、绑定接口表、QuotaEditor 行内配额编辑）
+    backend:
+      apis: ["GET /api/project-apps"]
+      permission: 会话（security/SessionFilter.java#doFilterInternal）；无 workspace 隔离（GAP-11 cross-ref）
+      rules:
+        - key 明文返回（密钥属项目凭据，toSummary 输出 key/header/permanent/enabled/apiCount；backend/src/main/java/com/xinsd/apiforge/module/project/ProjectAppService.java#toSummary）
+        - apiCount 为该项目的绑定正式接口数（apiMapper.countByProject）
+      states: []
+      exceptions:
+        - "401 {\"error\":\"未登录或会话已过期，请先访问 /api/auth/init 初始化会话\"}（security/SessionFilter.java#doFilterInternal）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/project/ProjectAppService.java
+          symbol: ProjectAppService#list / #toSummary
+          note: mapper.findAll() 全量，无 workspace/user 过滤
+      no_ui_note: ""
+    gaps:
+      - project_apps 列表无 workspace 隔离，任意会话可读全量（GAP-11 cross-ref，待产品确认口径）
+    requirement_ids: []
+    open_questions:
+      - 项目应用列表是否应按工作空间隔离（现状全量共享），待产品确认
+    related_manual_pages: ["docs/manual/app-ops.md"]
+    related_test_cases: ["TC-PROJAPP-01"]
+    runtime_observations:
+      - environment: 本机隔离环境 backend 8080 + frontend 3000（2026-11-07）
+        role: 匿名会话（登录未启用模式）
+        data: 本机开发库既有数据
+        actions: 浏览器走查访问 /project-apps 列表页
+        observed_result: 页面正常渲染、数据加载正常；项目列表（已启用徽标、绑定正式接口数）+ 新建项目可见，无白屏/报错
+        evidence_paths: ["docs/evidence/shots-20261107/08-project-apps.png"]
+        execution_status: 通过（走查级，非全功能回归）
+    business_confirmations: []
+
+  - feature_id: F-PROJAPP-CREATE
+    name: 创建项目应用（生成 api-forge-key）
+    module: projapp
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/project-apps"]
+      ui_entry: 项目列表「新建」入口；创建后详情区展示 api-forge-key（掩码/显隐/复制）
+      evidence:
+        - file: frontend/src/app/project-apps/page.tsx
+          symbol: page
+          note: POST /api/project-apps；key 掩码/显隐/复制交互
+    backend:
+      apis: ["POST /api/project-apps"]
+      permission: 会话
+      rules:
+        - 入参 {name, description}；名称 trim 后 1-255 字符（backend/src/main/java/com/xinsd/apiforge/module/project/ProjectAppService.java#requireName）
+        - token 为 32 字节 SecureRandom hex（#randomToken）；响应头名固定 api-forge-key（#HEADER）
+        - 创建即 enabled=1（启用），201 返回详情
+      states: 无 → 已创建（启用，携带永久密钥）
+      exceptions:
+        - "400 \"项目名称不能为空\""
+        - "400 \"项目名称不能超过 255 个字符\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/project/ProjectAppService.java
+          symbol: ProjectAppService#create / #requireName / #randomToken
+          note: ProjectAppController#create 透传 name/description
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/app-ops.md"]
+    related_test_cases: ["TC-PROJAPP-01", "TC-PROJAPP-02"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-PROJAPP-GET
+    name: 项目应用详情查询
+    module: projapp
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/project-apps"]
+      ui_entry: 项目列表条目点击进入详情
+      evidence:
+        - file: frontend/src/app/project-apps/page.tsx
+          symbol: page
+          note: GET /api/project-apps/{id}；detailEpoch 防串页
+    backend:
+      apis: ["GET /api/project-apps/{id}"]
+      permission: 会话（无 workspace 隔离，GAP-11 cross-ref）
+      rules:
+        - 返回 apis 绑定列表：每项含 officialApiId/name/method/path/externalPath/sourceType/enabled/stream/qps/qpm/dailyLimit/concurrentLimit（ProjectAppService#toApi）
+        - stream 标记来自 officialApiService.streaming(official)（生效快照 isStream，仅 Mock 来源携带；shared rule：流式口径 see F-FWD-CREATE）
+      states: []
+      exceptions:
+        - "404 \"项目应用不存在\"（ProjectAppService#require）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/project/ProjectAppService.java
+          symbol: ProjectAppService#get / #toDetail / #toApi / #require
+          note: 只读
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/app-ops.md"]
+    related_test_cases: ["TC-PROJAPP-04"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-PROJAPP-UPDATE
+    name: 更新项目应用
+    module: projapp
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/project-apps"]
+      ui_entry: 项目详情编辑名称/描述
+      evidence:
+        - file: frontend/src/app/project-apps/page.tsx
+          symbol: page
+          note: PUT /api/project-apps/{id}
+    backend:
+      apis: ["PUT /api/project-apps/{id}"]
+      permission: 会话
+      rules:
+        - 同 create 的 requireName 校验；更新 name/description，不动 token/enabled（backend/src/main/java/com/xinsd/apiforge/module/project/ProjectAppService.java#update）
+      states: []
+      exceptions:
+        - "404 \"项目应用不存在\""
+        - "400 \"项目名称不能为空\" / \"项目名称不能超过 255 个字符\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/project/ProjectAppService.java
+          symbol: ProjectAppService#update
+          note: 无 workspace/owner 校验（GAP-11）
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/app-ops.md"]
+    related_test_cases: []
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-PROJAPP-USAGE
+    name: 调用配额视图（今日用量）
+    module: projapp
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/project-apps"]
+      ui_entry: 项目详情用量面板（今日放行数/拦截数/当前连接数，「刷新用量」）
+      evidence:
+        - file: frontend/src/app/project-apps/page.tsx
+          symbol: page
+          note: GET /api/project-apps/{id}/usage；配额说明 details「留空不限，0 禁用…上海时间零点重置」（project-apps/page.tsx:421）
+    backend:
+      apis: ["GET /api/project-apps/{id}/usage"]
+      permission: 会话（先 ProjectAppService#get 校验存在）
+      rules:
+        - 日期按 Asia/Shanghai 当日（ProjectQuotaService#usage，ZONE 常量；backend/src/main/java/com/xinsd/apiforge/module/project/ProjectQuotaService.java#usage）
+        - 返回 {date, timeZone:"Asia/Shanghai", items:[{officialApiId, accepted, rejected, active}]}；accepted=当日放行计数、rejected=当日拦截计数、active=未过期并发租约数（按绑定逐一列出）
+      states: []
+      exceptions:
+        - "404 \"项目应用不存在\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/project/ProjectQuotaService.java
+          symbol: ProjectQuotaService#usage
+          note: LEFT JOIN project_api_usage 按日聚合 + project_api_leases 活跃计数
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/app-ops.md"]
+    related_test_cases: ["TC-PROJAPP-14"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-PROJAPP-TOGGLE
+    name: 启停项目应用
+    module: projapp
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/project-apps"]
+      ui_entry: 项目详情启停开关
+      evidence:
+        - file: frontend/src/app/project-apps/page.tsx
+          symbol: page
+          note: POST /api/project-apps/{id}/toggle
+    backend:
+      apis: ["POST /api/project-apps/{id}/toggle"]
+      permission: 会话
+      rules:
+        - enabled 0↔1 翻转（backend/src/main/java/com/xinsd/apiforge/module/project/ProjectAppService.java#toggle）
+        - "**关闭后项目密钥在除 /open 外全部运行时前缀（/mock /db-api /api-forward）失效**：ApiForgeKeyService#gate → ProjectAppService#rejectElsewhere（149-155，live=false → Gate.disabled()）（backend/src/main/java/com/xinsd/apiforge/module/access/ApiForgeKeyService.java#gate 98-99）"
+        - /open 前缀由 gateOfficial（158-171）要求项目 enabled 且绑定该接口：未启用 → Gate.disabled()；未绑定 → Gate.forbidden()（shared rule：运行时密钥鉴权链 see F-AUTH-CHAIN）
+      states: 启用 ⇄ 停用（停用即时影响运行时密钥校验，无缓冲）
+      exceptions:
+        - "404 \"项目应用不存在\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/project/ProjectAppService.java
+          symbol: ProjectAppService#toggle / #rejectElsewhere / #gateOfficial
+          note: "停用文案为 401 \"api-forge-key 已停用\"（ApiForgeKeyService.Gate#disabled）"
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions:
+      - 「禁用项目后密钥 401 已停用」分支未单独运行验证（RUN-GATE-01 仅覆盖缺失/无效 key 分支），待运行复现
+    related_manual_pages: ["docs/manual/app-ops.md"]
+    related_test_cases: ["TC-PROJAPP-12"]
+    runtime_observations:
+      - environment: 本机隔离环境，curl 直连 backend 8080（2026-11-07）
+        role: 外部调用方（无密钥/伪造密钥）
+        data: 无
+        actions: RUN-GATE-01：POST /open/chat/completions 无 key、伪造 key（部分关联证据）
+        observed_result: "无 key → 401 {\"error\":\"缺少 api-forge-key\"}；伪造 key → {\"error\":\"api-forge-key 无效或已过期\"}（gateOfficial invalid 分支）。**未覆盖**禁用项目（disabled）与未绑定（forbidden）分支"
+        evidence_paths: ["docs/evidence/runtime-observations.md#RUN-GATE-01"]
+        execution_status: 通过（部分：仅 /open 鉴权链缺失/无效密钥分支，停用分支未运行验证）
+    business_confirmations: []
+
+  - feature_id: F-PROJAPP-ROTATE-KEY
+    name: 重置（轮换）项目密钥
+    module: projapp
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/project-apps"]
+      ui_entry: 项目详情密钥区「重置」（确认文案「旧密钥立即失效…不能撤销」）
+      evidence:
+        - file: frontend/src/app/project-apps/page.tsx
+          symbol: page
+          note: POST /api/project-apps/{id}/rotate-key；前端确认弹窗文案
+    backend:
+      apis: ["POST /api/project-apps/{id}/rotate-key"]
+      permission: 会话
+      rules:
+        - token 重新生成 32 字节 hex 并立即落库（backend/src/main/java/com/xinsd/apiforge/module/project/ProjectAppService.java#rotateKey）
+        - 旧密钥立即失效：gate 按 token 反查（mapper.findByToken）查不到即 Gate.invalid()，无宽限期/无撤销（ApiForgeKeyService#gateOfficial 160-161）
+      states: "旧 key 有效 → 重置 → 旧 key 即刻 401 \"api-forge-key 无效或已过期\"，新 key 生效"
+      exceptions:
+        - "404 \"项目应用不存在\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/project/ProjectAppService.java
+          symbol: ProjectAppService#rotateKey / #gateOfficial
+          note: 无旧 token 存档表，失效依赖查不到即拒
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions:
+      - 「轮换后旧 key 401」分支未单独运行验证（RUN-GATE-01 伪造 key 的 invalid 文案为同分支同文案，可作旁证），待运行复现
+    related_manual_pages: ["docs/manual/app-ops.md"]
+    related_test_cases: ["TC-PROJAPP-11"]
+    runtime_observations:
+      - environment: 本机隔离环境，curl 直连 backend 8080（2026-11-07）
+        role: 外部调用方（伪造密钥）
+        data: 无
+        actions: RUN-GATE-01：伪造 key 调 /open（部分关联证据——同一 invalid 分支）
+        observed_result: "{\"error\":\"api-forge-key 无效或已过期\"}（查无此 token 即 invalid；轮换后旧 token 落在同分支，但轮换动作本身未运行验证）"
+        evidence_paths: ["docs/evidence/runtime-observations.md#RUN-GATE-01"]
+        execution_status: 通过（部分：invalid 文案分支已观察，rotate 动作未运行验证）
+    business_confirmations: []
+
+  - feature_id: F-PROJAPP-DELETE
+    name: 删除项目应用
+    module: projapp
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/project-apps"]
+      ui_entry: 项目列表删除（确认弹窗）
+      evidence:
+        - file: frontend/src/app/project-apps/page.tsx
+          symbol: page
+          note: DELETE /api/project-apps/{id}
+    backend:
+      apis: ["DELETE /api/project-apps/{id}"]
+      permission: 会话
+      rules:
+        - 连带删绑定 project_app_apis（apiMapper.deleteByProject；backend/src/main/java/com/xinsd/apiforge/module/project/ProjectAppService.java#delete 94-98）
+        - "**不清理 project_api_usage / project_api_leases**（现码无对应删除语句；与历史文档「解绑接口或删除项目时，同步清理该绑定的配额计数和并发租约」不符，见 gaps）"
+      states: 项目删除 → 绑定连带删除；密钥随之失效（findByToken 查无）
+      exceptions:
+        - "404 \"项目应用不存在\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/project/ProjectAppService.java
+          symbol: ProjectAppService#delete
+          note: 仅两行删除（apiMapper.deleteByProject + mapper.delete）
+      no_ui_note: ""
+    gaps:
+      - 删除项目不清理用量计数与并发租约行：历史文档 docs/modules/自动化测试与应用配额.md「解绑接口或删除项目时，同步清理该绑定的配额计数和并发租约」及验收报告「孤立计数 0、孤立并发租约 0」与现码不符（并发租约最迟 60s 过期后由心跳清理，用量计数无清理路径）——待核对是文档超前于代码还是验收后行为回退
+    requirement_ids: []
+    open_questions:
+      - 配额计数/租约的级联清理是否应在删除项目/解绑接口时执行，待业务确认
+    related_manual_pages: ["docs/manual/app-ops.md"]
+    related_test_cases: ["TC-PROJAPP-13"]
+    runtime_observations: []
+    business_confirmations:
+      - subject: 删除项目/解绑接口是否级联清理配额计数与租约
+        status: 待确认
+        confirmed_by: ""
+        basis: 历史文档与验收报告称已清理，现码（2026-11-07）无清理语句
+
+  - feature_id: F-PROJAPP-ADD-API
+    name: 绑定正式接口（含配额互斥校验）
+    module: projapp
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/project-apps"]
+      ui_entry: 项目详情「绑定接口」（选择器拉 GET /api/official-apis，已绑定项过滤）
+      evidence:
+        - file: frontend/src/app/project-apps/page.tsx
+          symbol: page
+          note: POST /api/project-apps/{id}/apis body {officialApiId, qps?, qpm?, dailyLimit?, concurrentLimit?}
+    backend:
+      apis: ["POST /api/project-apps/{id}/apis"]
+      permission: 会话
+      rules:
+        - 正式接口必须存在：officialApiService.requireRecord → 404 \"正式接口不存在\"（OfficialApiService#require 1127-1132）
+        - 重复绑定 400 \"该正式接口已在项目中\"（ProjectAppService#addApi 103-105）
+        - 限流字段互斥校验（limitsFor 173-191，按接口 stream 标记分流）——非流式只允许 QPS：传 qpm → 400 \"非流式接口请配置 QPS\"（流式判定来自生效快照 isStream，shared rule：流式口径 see F-FWD-CREATE）
+        - 流式只允许 QPM：传 qps → 400 \"流式接口请配置 QPM\"
+        - 并发上限仅流式：非流式传 concurrentLimit → 400 \"仅流式接口支持并发上限\"
+        - 额度须 ≥0 整数：非法 → 400 \"<每日额度|并发上限|QPS|QPM> 必须是大于等于 0 的整数\"（limitValue 193-209；空串/null=不限，0=禁用）
+      states: 未绑定 → 已绑定（携带初始配额）
+      exceptions:
+        - "404 \"项目应用不存在\" / \"正式接口不存在\""
+        - "400 \"该正式接口已在项目中\""
+        - "400 \"非流式接口请配置 QPS\""
+        - "400 \"流式接口请配置 QPM\""
+        - "400 \"仅流式接口支持并发上限\""
+        - "400 \"<label> 必须是大于等于 0 的整数\"（label∈{每日额度,并发上限,QPS,QPM}）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/project/ProjectAppService.java
+          symbol: ProjectAppService#addApi / #limitsFor / #limitValue
+          note: ProjectAppController#addApi 透传 officialApiId 与配额字段
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/app-ops.md"]
+    related_test_cases: ["TC-PROJAPP-04", "TC-PROJAPP-05", "TC-PROJAPP-06", "TC-PROJAPP-07"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-PROJAPP-UPDATE-API
+    name: 更新绑定限流配额
+    module: projapp
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/project-apps"]
+      ui_entry: 绑定接口表行内 QuotaEditor（qps/qpm 按 stream 二选一、dailyLimit、concurrentLimit 仅流式；非数字置 null）
+      evidence:
+        - file: frontend/src/app/project-apps/page.tsx
+          symbol: QuotaEditor
+          note: PUT /api/project-apps/{id}/apis/{officialApiId}
+    backend:
+      apis: ["PUT /api/project-apps/{id}/apis/{officialApiId}"]
+      permission: 会话
+      rules:
+        - 未绑定 404 \"项目中没有该正式接口\"（ProjectAppService#updateApi 122-127）
+        - 走同一 limitsFor 互斥校验（同 F-PROJAPP-ADD-API）；updateLimits 全量写入 qps/qpm/dailyLimit/concurrentLimit（每次保存替换该绑定完整配额配置）
+        - 修改额度不清空已产生计数（仅写 project_app_apis 限额列，不动 project_api_usage）
+      states: 已绑定 → 修改配额（即时影响后续运行时判定）
+      exceptions:
+        - "404 \"项目应用不存在\" / \"项目中没有该正式接口\""
+        - 400 互斥系列（同 F-PROJAPP-ADD-API）
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/project/ProjectAppService.java
+          symbol: ProjectAppService#updateApi / #limitsFor
+          note: ProjectAppApiMapper#updateLimits
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/app-ops.md"]
+    related_test_cases: ["TC-PROJAPP-08", "TC-PROJAPP-09"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-PROJAPP-REMOVE-API
+    name: 解绑正式接口
+    module: projapp
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/project-apps"]
+      ui_entry: 绑定接口表行内解绑按钮
+      evidence:
+        - file: frontend/src/app/project-apps/page.tsx
+          symbol: page
+          note: DELETE /api/project-apps/{id}/apis/{officialApiId}
+    backend:
+      apis: ["DELETE /api/project-apps/{id}/apis/{officialApiId}"]
+      permission: 会话
+      rules:
+        - 未绑定 404 \"项目中没有该正式接口\"（ProjectAppService#removeApi 139-146）；删除绑定行
+        - 解绑后该接口对项目密钥不可达：/open 网关 gateOfficial 未绑定 → 403 \"api-forge-key 无权访问该接口\"；配额过滤器 acquire 绑定缺失 → 403 \"项目未绑定该接口\"
+        - 另一条解绑途径：**删除正式接口时级联解绑**（OfficialApiService#delete 404 行 projectAppApiMapper.deleteByOfficialApi）
+        - 现码不清理该绑定的 project_api_usage / project_api_leases（同 F-PROJAPP-DELETE 的 gaps）
+      states: 已绑定 → 解绑（运行时立即拒访）
+      exceptions:
+        - "404 \"项目应用不存在\" / \"项目中没有该正式接口\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/project/ProjectAppService.java
+          symbol: ProjectAppService#removeApi
+          note: —
+        - file: backend/src/main/java/com/xinsd/apiforge/module/official/OfficialApiService.java
+          symbol: OfficialApiService#delete
+          note: 删除正式接口连带解绑（deleteByOfficialApi）
+      no_ui_note: ""
+    gaps:
+      - 解绑/级联解绑不清理用量计数与租约行（同 F-PROJAPP-DELETE gaps，待核对）
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/app-ops.md"]
+    related_test_cases: ["TC-PROJAPP-13"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-PROJAPP-QUOTA-ENGINE
+    name: 项目配额过滤器与并发租约引擎（/open 运行时限流，无 UI）
+    module: projapp
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: []
+      ui_entry: ""
+      evidence: []
+    backend:
+      apis: []   # 非端点：security 过滤器 + 后台 daemon
+      permission: 运行时过滤器链：ApiForgeKeyFilter（@Order HIGHEST+20，shared rule：see F-AUTH-CHAIN）放行并注入 apiForge.projectAppId 属性后，ProjectQuotaFilter（@Order HIGHEST+21）执行配额（backend/src/main/java/com/xinsd/apiforge/security/ProjectQuotaFilter.java#doFilterInternal 22-24）
+      rules:
+        - 准入匹配：ProjectQuotaService#acquire → official.find(method,path) 匹配失败 404 \"正式接口不存在\"；绑定缺失 403 \"项目未绑定该接口\"（backend/src/main/java/com/xinsd/apiforge/module/project/ProjectQuotaService.java#acquire 44-48 / #acquireBinding 52-53）
+        - "**同一 MySQL 事务 + 绑定行 FOR UPDATE 行锁**内完成判定与计数：日额度 → QPS（固定自然秒窗）→ QPM（固定自然分钟窗）→ 流式并发（活跃租约数）依次判定（#acquireBinding 50-79）；多进程共享同一库即共享额度，重启不重置当天用量"
+        - 日期按 Asia/Shanghai 零点切换（ZONE 常量；project_api_usage.usage_day）
+        - 超限 429 + Retry-After（秒）四类文案（#acquireBinding 65-73 + ProjectQuotaFilter 35-38）——日额度耗尽：429 \"今日调用额度已用完\"，Retry-After = 距当日上海零点（次日零点）秒数
+        - QPS 超限：429 \"超过项目接口 QPS 限额\"，Retry-After = 1
+        - QPM 超限：429 \"超过项目接口 QPM 限额\"，Retry-After = 60 - 当前秒%60
+        - 流式并发超限：429 \"超过流式并发上限\"，Retry-After = 1
+        - 超限请求仅计 rejected，不进入目标执行；放行请求无论最终响应成败均计 accepted（计数先于目标调用）
+        - 放行即写并发租约（project_api_leases，60s TTL）；请求结束 finally 释放（ProjectQuotaFilter#doFilterInternal 39-51，含 servlet 异步响应场景的 AsyncListener）
+        - "**并发租约 daemon**：ProjectQuotaService 构造器启动单线程 daemon「project-quota-leases」，每 15s 续期本进程未过期租约至 60s 并删除已过期租约（30-38 行）；@PreDestroy 关停并删本进程租约（101-105）——进程异常退出后名额最迟在租约过期后回收"
+        - 配额校验链路任何异常（DB 不可用等）→ 503 \"配额服务不可用\"，不放行未校验请求（ProjectQuotaFilter#doFilterInternal 31-34）
+      states: 请求 → 鉴权（F-AUTH-CHAIN）→ 配额判定（429/503/放行）→ 放行计数+租约 → 目标执行 → 释放租约
+      exceptions:
+        - "404 \"正式接口不存在\"（/open 路径未匹配到正式接口，经配额过滤器路径）"
+        - "403 \"项目未绑定该接口\""
+        - "429 \"今日调用额度已用完\" / \"超过项目接口 QPS 限额\" / \"超过项目接口 QPM 限额\" / \"超过流式并发上限\"（+Retry-After）"
+        - "503 \"配额服务不可用\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/security/ProjectQuotaFilter.java
+          symbol: ProjectQuotaFilter#doFilterInternal / #reject
+          note: 仅当请求属性 apiForge.projectAppId 存在时介入（即 /open 永久项目密钥放行的请求；临时密钥/内部令牌不经配额）
+        - file: backend/src/main/java/com/xinsd/apiforge/module/project/ProjectQuotaService.java
+          symbol: ProjectQuotaService#acquire / #acquireBinding / #release / #usage / heartbeat
+          note: ZONE=Asia/Shanghai；租约 TTL 60s、心跳 15s
+      no_ui_note: 纯后端运行时过滤器：无管理 UI；管理侧仅 F-PROJAPP-ADD-API/UPDATE-API（配额配置）与 F-PROJAPP-USAGE（用量视图）。正式接口运行时（shared rule 反向引用：F-OFFICIAL-OPEN-RUNTIME 的配额准入 see F-PROJAPP）依赖本条。
+    gaps:
+      - 原有来源地址级保护（限流总览）与本项目配额并存，具体叠加顺序 shared rule：see F-AUTH-CHAIN（限流总览，不展开）
+    requirement_ids: []
+    open_questions:
+      - 历史文档称「解绑/删除级联清理计数与租约」，现码无此清理（GAP 见 F-PROJAPP-DELETE），待业务确认是否补齐
+    related_manual_pages: ["docs/manual/app-ops.md"]
+    related_test_cases: ["TC-PROJAPP-08", "TC-PROJAPP-09", "TC-PROJAPP-10", "TC-PROJAPP-15"]
+    runtime_observations: []
+    business_confirmations: []
+
+  # ─────────────── 自动化测试中心（testcenter）───────────────
+
+  - feature_id: F-TESTC-LIST
+    name: 测试用例列表查询
+    module: testcenter
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/test-center"]
+      ui_entry: 侧边栏「运行与质量 → 自动化测试」，「测试用例」tab
+      evidence:
+        - file: frontend/src/app/test-center/page.tsx
+          symbol: page
+          note: 用例表（多选、断言数、更新时间）+「运行报告」tab
+    backend:
+      apis: ["GET /api/test-center/cases"]
+      permission: 会话 + workspace 隔离（api_test_cases.workspace_id，TestCenterService#cases）
+      rules:
+        - config 列加密存储（APP_CRYPTO_KEY），查询时解密返回 TestDefinition（backend/src/main/java/com/xinsd/apiforge/module/testing/TestCenterService.java#cases / #caseRow）
+        - 按 updated_at DESC 排序
+      states: []
+      exceptions:
+        - "401 会话过期（SessionFilter）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/testing/TestCenterService.java
+          symbol: TestCenterService#cases / #caseRow
+          note: —
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/app-ops.md"]
+    related_test_cases: ["TC-TESTC-01"]
+    runtime_observations:
+      - environment: 本机隔离环境 backend 8080 + frontend 3000（2026-11-07）
+        role: 匿名会话（登录未启用模式）
+        data: 本机开发库既有数据
+        actions: 浏览器走查访问 /test-center 页面
+        observed_result: 页面正常渲染、数据加载正常；测试用例/运行报告双 tab、批量运行（上限 20）文案可见，无白屏/报错
+        evidence_paths: ["docs/evidence/shots-20261107/09-test-center.png"]
+        execution_status: 通过（走查级，非全功能回归）
+    business_confirmations: []
+
+  - feature_id: F-TESTC-CREATE
+    name: 创建测试用例（断言配置与目标预检）
+    module: testcenter
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/test-center"]
+      ui_entry: 测试用例 tab 新建编辑器（接口类型下拉 mock/api-client/db-api/forward/official；正式接口需选调用项目；请求参数/请求头/请求体；结果断言）
+      evidence:
+        - file: frontend/src/app/test-center/page.tsx
+          symbol: Editor
+          note: POST /api/test-center/cases；目标下拉 GET /api/{mocks|api-client|db-apis|forwards|official-apis} 与 GET /api/project-apps；JSON 解析校验（参数/请求头须 JSON 对象、请求头值须字符串）
+    backend:
+      apis: ["POST /api/test-center/cases"]
+      permission: 会话（写入带当前 workspace）
+      rules:
+        - 入参 TestDefinition{name, targetType, targetId, projectId?, params?, headers?, body?, assertions?}；名称 1-255（backend/src/main/java/com/xinsd/apiforge/module/testing/TestCenterService.java#save 31-47）
+        - targetType/targetId 必填；targetType 限 mock/db-api/forward/official/api-client（TestTargetExecutor#resolve 49-72；保存即 executor.resolve 预检引用与项目授权，避免悬空引用）
+        - "**official 目标必须指定项目且该项目已绑定该接口**（save 36-38 + TestTargetExecutor#resolve 53-59）"
+        - params ≤100、headers ≤50；断言经 TestAssertions#validate：1-50 条、target 限 status/duration/body、operator 限 equals/notEquals/contains/exists/lt/lte/gte、body 路径须合法 JSON Pointer、数值比较预期须数字、contains 预期须字符串（backend/src/main/java/com/xinsd/apiforge/module/testing/TestAssertions.java#validate 10-24）
+        - 序列化配置 ≤100000 字符（save 41-42）
+        - 201 返回用例
+      states: 无 → 已保存用例（config 加密落库）
+      exceptions:
+        - "400 \"用例名称须为 1～255 个字符\""
+        - "400 \"请选择测试目标\""
+        - "400 \"请选择调用项目\"（official 未指定项目）"
+        - "400 \"请选择已绑定该正式接口的项目\"（项目未绑定）"
+        - "400 \"测试参数不能超过 100 项\" / \"请求头不能超过 50 项\""
+        - "400 \"请配置 1～50 条断言\""
+        - "400 \"不支持的断言类型或比较方式\""
+        - "400 \"JSON 路径须为 JSON Pointer，例如 /data/0/id\""
+        - "400 \"数值比较的预期值必须是数字\" / \"包含断言的预期值必须是字符串\""
+        - "400 \"测试配置过大\""
+        - "404 目标不存在（\"Mock 接口不存在\" / \"DB API 不存在\" / \"API Forward not found\" / \"正式接口不存在\"，来源 TestTargetExecutor#resolve 各分支）"
+        - "400 \"不支持的测试目标类型\"（default 分支）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/testing/TestCenterService.java
+          symbol: TestCenterService#save
+          note: 保存预检走 executor.resolve
+        - file: backend/src/main/java/com/xinsd/apiforge/module/testing/TestAssertions.java
+          symbol: TestAssertions#validate
+          note: —
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions:
+      - 「字段不存在时 notEquals 也不通过 / null 与不存在分开处理」为历史文档口径，与现码 evaluate 一致（!actual.isMissingNode() 门控），但无业务需求材料确认，待核对
+    related_manual_pages: ["docs/manual/app-ops.md"]
+    related_test_cases: ["TC-TESTC-01", "TC-TESTC-02", "TC-TESTC-03"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-TESTC-UPDATE
+    name: 更新测试用例
+    module: testcenter
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/test-center"]
+      ui_entry: 用例编辑器保存
+      evidence:
+        - file: frontend/src/app/test-center/page.tsx
+          symbol: Editor
+          note: PUT /api/test-center/cases/{id}
+    backend:
+      apis: ["PUT /api/test-center/cases/{id}"]
+      permission: 会话 + workspace（UPDATE 带 AND workspace_id=? 条件）
+      rules:
+        - 走 save 同一校验链（TestCenterService#save 44-46，先 getCase 存在性校验再更新）
+      states: 已保存 → 更新（config 加密重写，updated_at 刷新）
+      exceptions:
+        - "404 \"测试用例不存在\"（跨 workspace 或 id 不存在同文案）"
+        - 400 系列（同 F-TESTC-CREATE）
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/testing/TestCenterService.java
+          symbol: TestCenterService#save / #getCase
+          note: —
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/app-ops.md"]
+    related_test_cases: []
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-TESTC-DELETE
+    name: 删除测试用例
+    module: testcenter
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/test-center"]
+      ui_entry: 用例表行内删除
+      evidence:
+        - file: frontend/src/app/test-center/page.tsx
+          symbol: page
+          note: DELETE /api/test-center/cases/{id}
+    backend:
+      apis: ["DELETE /api/test-center/cases/{id}"]
+      permission: 会话 + workspace
+      rules:
+        - 0 行删除 404（TestCenterService#delete 48）
+        - "**删除用例保留历史报告**（api_test_runs 不级联删除；历史文档口径与 runs 表独立存储一致）"
+      states: 已保存 → 删除（历史报告仍在）
+      exceptions:
+        - "404 \"测试用例不存在\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/testing/TestCenterService.java
+          symbol: TestCenterService#delete
+          note: —
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/app-ops.md"]
+    related_test_cases: ["TC-TESTC-08"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-TESTC-RUN
+    name: 批量运行用例（异步）
+    module: testcenter
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/test-center"]
+      ui_entry: 用例表勾选（多选）→「批量运行」；运行中自动轮询报告（1s 间隔至 running 结束）
+      evidence:
+        - file: frontend/src/app/test-center/page.tsx
+          symbol: page
+          note: POST /api/test-center/runs body {caseIds}；轮询 GET /api/test-center/runs/{id}
+    backend:
+      apis: ["POST /api/test-center/runs"]
+      permission: 会话（快照与执行上下文取当前会话）
+      rules:
+        - caseIds 须 1～20 个**不重复**用例 id，否则 400 \"每批请选择 1～20 个不同的用例\"（TestCenterService#run 51）
+        - '**并发批次上限 2**：固定 2 线程 worker（ThreadPoolExecutor(2,2)），满 429 \"已有两批测试运行中，请稍后再试\"（RejectedExecutionException，56 行，且回滚删除本次 run 行）；202 返回 {id, status:"running"}'
+        - 运行行携带 10 分钟租约（lease_until）；批次内依次执行，逐用例回写 results/passed/failed 并续租（executeRun 59-82）
+        - 全部断言通过 → status passed，否则 failed；报告写入异常 → status interrupted
+        - "**测试中心自打运行时端点**：内部目标 base = app.public-base-url（TestTargetExecutor 构造器注入），真实访问运行时（见 F-TESTC-EXECUTOR）"
+        - official 目标使用所选项目当前密钥，**真实计入项目配额**（经 /open 网关 + ProjectQuotaFilter，shared rule：see F-AUTH-CHAIN / F-PROJAPP-QUOTA-ENGINE）；其余内部目标注入内部令牌
+      states: 提交（running，租约 10min）→ passed | failed | interrupted（租约过期由 expireRuns 标 interrupted，不计通过）
+      exceptions:
+        - "400 \"每批请选择 1～20 个不同的用例\""
+        - "429 \"已有两批测试运行中，请稍后再试\""
+        - "404 \"测试用例不存在\"（caseIds 含无效 id 时经 getCase 抛出）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/testing/TestCenterService.java
+          symbol: TestCenterService#run / #executeRun / workers
+          note: daemon 线程 api-test-run；@PreDestroy shutdownNow
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/app-ops.md"]
+    related_test_cases: ["TC-TESTC-04", "TC-TESTC-05", "TC-TESTC-06"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-TESTC-RUNS
+    name: 运行列表查询（历史批次）
+    module: testcenter
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/test-center"]
+      ui_entry: 「运行报告」tab 列表
+      evidence:
+        - file: frontend/src/app/test-center/page.tsx
+          symbol: page
+          note: GET /api/test-center/runs
+    backend:
+      apis: ["GET /api/test-center/runs"]
+      permission: 会话 + workspace
+      rules:
+        - 先 expireRuns（把本 workspace 租约过期的 running 批次标 interrupted）再列最近 100 条（TestCenterService#runs / #expireRuns 83-84）
+      states: []
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/testing/TestCenterService.java
+          symbol: TestCenterService#runs / #expireRuns
+          note: 摘要行含 id/status/total/passed/failed/createdAt/finishedAt
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/app-ops.md"]
+    related_test_cases: ["TC-TESTC-07"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-TESTC-REPORT
+    name: 运行报告查询（逐项结果与下载）
+    module: testcenter
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/test-center"]
+      ui_entry: 运行报告详情（逐项结果、响应预览）；JSON Blob 下载 test-report-{id}.json；interrupted 状态提示重新运行
+      evidence:
+        - file: frontend/src/app/test-center/page.tsx
+          symbol: page
+          note: GET /api/test-center/runs/{id}；报告导出为前端 JSON Blob 下载
+    backend:
+      apis: ["GET /api/test-center/runs/{id}"]
+      permission: 会话 + workspace
+      rules:
+        - 404 \"测试报告不存在\"（TestCenterService#report 85）
+        - results 解密返回逐项结果：caseId/name/targetType/targetId/passed/status/durationMs/assertions[{target,path,operator,expected,actual,passed}]/response（executeRun 62-76）
+        - 响应预览截断 16000 字符（后缀「（响应预览已截断）」）；断言实际值预览截断 4000 字符（TestAssertions#preview，后缀「…（实际值预览已截断）」）；截断仅影响展示，断言比较用完整内容
+        - 敏感头值（authorization/cookie/api-forge-key/内部令牌头）在响应文本中替换为 [已隐藏凭据]（TestTargetExecutor#execute 115-117）
+      states: []
+      exceptions:
+        - "404 \"测试报告不存在\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/testing/TestCenterService.java
+          symbol: TestCenterService#report / #runRow
+          note: —
+        - file: backend/src/main/java/com/xinsd/apiforge/module/testing/TestAssertions.java
+          symbol: TestAssertions#evaluate / #preview
+          note: actual 为 missing node 时展示「（字段不存在）」
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/app-ops.md"]
+    related_test_cases: ["TC-TESTC-06", "TC-TESTC-07"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-TESTC-EXECUTOR
+    name: 测试目标执行器（五类目标解析与真实调用，无 UI）
+    module: testcenter
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: []
+      ui_entry: ""
+      evidence: []
+    backend:
+      apis: []   # 非端点：module/testing/TestTargetExecutor.java
+      permission: 执行上下文为提交者会话（SessionHolder 传递）；凭据由目标配置决定，测试参数不能伪造内部调用身份
+      rules:
+        - 五类目标解析（resolve 45-95）与接口类型关联——mock → /mock<path>（404 \"Mock 接口不存在\"）
+        - db-api → /db-api + normalizeRoutePath（404 \"DB API 不存在\"，shared rule：see F-DBAPI-GET）
+        - forward → /api-forward<path>（404 \"API Forward not found\"，shared rule：see F-FWD-*）
+        - official → externalPath（/open 前缀）+ 注入项目 api-forge-key；项目未绑定该接口 400 \"请选择已绑定该正式接口的项目\"（resolve 53-59；404 \"正式接口不存在\"）
+        - api-client → 外部真实 URL 出站（external=true，沿用配置的请求参数/分组变量/请求头/请求体，用例同名参数与请求头覆盖配置值；出站约束 shared rule：see F-PROXY-TRIAL）
+        - 其余 → 400 \"不支持的测试目标类型\"
+        - 内部目标（mock/db-api/forward/official）注入 X-Internal-Call 内部令牌，并**剥离测试参数伪造的凭据头**（X-Internal-Call 与 api-forge-key；api-client 除外）（resolve 74-78）
+        - 内部路径参数按 `:name` 替换；api-client 按 `{{var}}` 替换；其余参数转查询参数；请求体 {{var}} 替换；内部路径禁 `..`、`\\`、`#` → 400 \"接口路径包含非法片段\"（resolve 79-92）
+        - "**测试中心自打本机运行时**：内部目标 URL base = app.public-base-url（构造器 37-41）；执行 30s 超时、不跟随重定向（32-34、104-112）"
+        - 响应体上限 2MB（LimitedBody，超出 400 \"测试响应超过 2MB\"，120-133）
+        - 断言评估 TestAssertions#evaluate：字段不存在（missing node）时任何断言（含 notEquals）不通过；null 与字段不存在分开处理；数字按数值比较（26-54）
+        - 目标跟随执行时当前生效配置，不冻结源接口版本（版本解析 shared rule：see F-DBAPI-RUNTIME；正式接口走当前生效快照，shared rule：see F-OFFICIAL-*）
+      states: resolve（保存预检 + 执行前复检）→ execute（真实 HTTP）→ 断言评估 → 结果落库
+      exceptions:
+        - "404 目标不存在（\"Mock 接口不存在\" / \"DB API 不存在\" / \"API Forward not found\" / \"正式接口不存在\"）"
+        - "400 \"请选择已绑定该正式接口的项目\""
+        - "400 \"不支持的测试目标类型\" / \"接口路径包含非法片段\" / \"测试响应超过 2MB\""
+        - 连接错误/超时/目标删除在报告中记录为失败（executeRun 73 行 catch，error 经 crypto.redact 脱敏）
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/testing/TestTargetExecutor.java
+          symbol: TestTargetExecutor#resolve / #execute / #LimitedBody
+          note: base = app.public-base-url；凭据隐藏 115-117
+      no_ui_note: 纯后端执行组件，无管理 UI；对外行为体现为 F-TESTC-RUN 的批次结果与 F-TESTC-REPORT 的报告内容。
+    gaps:
+      - api-client 目标走外部出站（external=true），不注入内部令牌；持续不结束的外部 SSE 响应处理口径无运行验证（历史验收报告亦声明不在范围）
+    requirement_ids: []
+    open_questions:
+      - 正式接口目标「跟随当前生效配置、不冻结版本」为历史文档与代码注释一致口径，无业务需求材料确认，待核对
+    related_manual_pages: ["docs/manual/app-ops.md"]
+    related_test_cases: ["TC-TESTC-03", "TC-TESTC-06"]
+    runtime_observations: []
+    business_confirmations: []
+
+coverage_summary:
+  total_features: 20   # projapp 12（F-PROJAPP-LIST/CREATE/GET/UPDATE/USAGE/TOGGLE/ROTATE-KEY/DELETE/ADD-API/UPDATE-API/REMOVE-API/QUOTA-ENGINE）+ testcenter 8（F-TESTC-LIST/CREATE/UPDATE/DELETE/RUN/RUNS/REPORT/EXECUTOR）
+  with_source_evidence: 20
+  runtime_verified: 4  # F-PROJAPP-LIST、F-TESTC-LIST（RUN-WALK-01 走查级）；F-PROJAPP-TOGGLE、F-PROJAPP-ROTATE-KEY（RUN-GATE-01 部分——仅 /open 鉴权链缺失/无效密钥分支，停用与轮换分支未单独运行验证）
+  business_confirmed: 0 # 全部业务确认项均待确认
+
+# 跨模块校对点备忘（shared rule 引用不展开）：
+# 1. 运行时密钥鉴权链（ApiForgeKeyFilter 四前缀拦截、Gate 文案、内部令牌、限流总览）：shared rule see F-AUTH-CHAIN；本表 F-PROJAPP-TOGGLE/ROTATE-KEY/QUOTA-ENGINE 仅描述项目密钥在其上的分支语义。
+# 2. 流式判定（生效快照 isStream，仅 Mock 来源携带）与流式禁编排：shared rule see F-FWD-CREATE / F-OFFICIAL-PUBLISH；配额互斥规则（QPS/QPM/并发）建立在流式标记之上。
+# 3. 版本解析统一规则（指定版本→快照/null→最新已发布/从未发布→实时配置）：shared rule see F-DBAPI-RUNTIME；测试目标不冻结版本，跟随执行时当前生效配置。
+# 4. 正式接口运行时（/open 数据面）：F-OFFICIAL-OPEN-RUNTIME 反向引用本表 F-PROJAPP-QUOTA-ENGINE（配额准入）；本表不重复展开 /open 路由与快照语义。
+# 5. GAP-11（多模块 workspace 隔离口径不一致）：project_apps/api_forge_keys 无 workspace 隔离（本表 F-PROJAPP-LIST/GET/UPDATE），api_test_cases 有隔离（本表 F-TESTC-*），统一挂 GAP-11 cross-ref。
+# 6. 新疑点（2026-11-07）：删除项目/解绑接口/删除正式接口均只删绑定行（project_app_apis），不清理 project_api_usage/project_api_leases——与 docs/modules/自动化测试与应用配额.md「解绑接口或删除项目时，同步清理该绑定的配额计数和并发租约」及验收报告「孤立计数 0、孤立并发租约 0」不符，待核对（见 F-PROJAPP-DELETE gaps）。

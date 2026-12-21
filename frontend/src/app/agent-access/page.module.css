@@ -1,0 +1,50 @@
+.page { padding: 24px clamp(16px, 4vw, 56px); overflow: auto; width: 100%; color: var(--text-primary); }
+.page h1 { font-size: 24px; }
+.page h2 { font-size: 17px; margin: 0 0 12px; }
+.page section, .page form { max-width: 850px; padding: 20px; margin: 14px 0; border: 1px solid var(--border-color, #c5cbd3); border-radius: 10px; }
+.page label { display: inline-flex; align-items: center; gap: 8px; margin: 6px 10px 6px 0; }
+.page input:not([type=checkbox]) { padding: 7px; min-width: 0; color: inherit; background: transparent; border: 1px solid var(--border-color, #aab3c0); border-radius: 5px; }
+.page fieldset { border: 0; padding: 8px 0; margin: 5px 0; }
+.page article { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 10px 0; }
+.page p { line-height: 1.6; }
+.page { background:var(--color-bg,#f6f7fa); padding:28px clamp(16px,4vw,64px); }
+.page h1 { margin:0 0 18px; letter-spacing:-.03em; }
+.page nav { display:inline-flex; padding:4px; background:#e7ebf1; border-radius:9px; gap:4px; }
+.page nav button { background:transparent; border:0; border-radius:6px; padding:8px 18px; color:#526071; cursor:pointer; font-weight:600; }
+.page nav button[aria-pressed=true] { color:#193958; background:white; box-shadow:0 1px 4px #253c541f; }
+.page section,.page form { background:var(--color-surface,white); border-color:var(--color-border,#d7dfe6); padding:clamp(16px,2vw,26px); }
+.page p { color:var(--color-text-muted,#58687a); margin:4px 0 12px; }
+.page section > div { margin-top:12px; }
+.page fieldset label { padding:6px 10px; border:1px solid #d7dfe6; border-radius:6px; cursor:pointer; }
+.page fieldset label:has(:checked) { border-color:#53799b; background:#eef5fa; }
+.page input:not([type=checkbox]),.page select { padding:8px 10px; border:1px solid #c3ccd6; border-radius:6px; max-width:100%; }
+.page legend { font-weight:600; }
+
+.projectRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.projectRow label { margin: 0; }
+.projectRow .projectSelect { width: min(248px, 100%); }
+.manageLink, .manageLink:visited {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-field);
+  border-radius: var(--radius-md);
+  background: var(--color-surface, white);
+  color: var(--color-text);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.manageLink:hover { background: #f2f5f8; border-color: #97a8ba; }
+.manageLink:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+@media (max-width: 600px) {
+  .projectRow label { flex-basis: 100%; }
+}

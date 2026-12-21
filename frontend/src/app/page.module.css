@@ -1,0 +1,350 @@
+/* Mock 接口工作台：左侧分组列表 + 右侧主面板（参照 API 接入 / DB API 的展示样式） */
+.workspace {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  gap: 16px;
+}
+
+.sidebar {
+  width: 288px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.sidebarHeader {
+  padding: 16px;
+  border-bottom: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sidebarTitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sidebarTitle strong {
+  font-size: 15px;
+  letter-spacing: 0;
+}
+
+.sidebarTools {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.sidebarTools .form-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.methodChips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.methodChips button {
+  padding: 3px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.methodChips button.active {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+  background: rgba(37, 99, 235, 0.06);
+}
+
+.apiList {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.groupBlock {
+  margin-bottom: 4px;
+}
+
+.groupHead {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  text-align: left;
+}
+
+.groupHead:hover {
+  background: var(--color-bg-hover);
+}
+
+.groupHeadLeft {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.groupCount {
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 700;
+  background: var(--color-bg-hover);
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+}
+
+.groupVarsBtn {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.groupVarsBtn:hover {
+  background: rgba(37, 99, 235, 0.1);
+  color: var(--color-primary);
+}
+
+.apiItem {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) 36px;
+  align-items: center;
+  gap: 3px 8px;
+  padding: 10px 12px;
+  border: 0;
+  border-left: 2px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+}
+
+.apiItem:hover {
+  background: var(--color-bg-hover);
+}
+
+.apiItem.active {
+  background: var(--color-bg-hover);
+  border-left-color: var(--color-primary);
+}
+
+.apiItemMain {
+  display: contents;
+}
+
+.apiItemName {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.apiItemName span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.apiItemPath {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+.apiItemPath .pathText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.apiTags {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.apiTag {
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  font-size: 10px;
+  font-weight: 700;
+  background: var(--color-bg-hover);
+  color: var(--color-text-secondary);
+}
+
+.apiTag.stream {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.apiTag.restful {
+  background: #f0fdf4;
+  color: #15803d;
+}
+
+.mainPanel {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.panelHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  row-gap: 10px;
+  gap: 14px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg-card);
+}
+
+.panelHeadLeft {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  row-gap: 10px;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* 面板标题块：名称大字 + 分组小字（参照 API 接入的标题样式） */
+.panelTitleBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.panelTitleBlock strong {
+  font-size: 16px;
+  letter-spacing: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.panelMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--color-text-muted);
+}
+
+.panelHeadActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.panelBody {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.panelBodyEmbedded {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px;
+}
+
+.emptyCenter {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--color-text-muted);
+}
+
+.emptyCenter strong {
+  font-size: 15px;
+  color: var(--color-text);
+}
+
+.emptyCenter p {
+  margin: 0;
+  font-size: 13px;
+}
+
+/* 头部居中 tabs：内容自适应宽 + 36px 轨道（.tab 压到 28px 适配） */
+.tabsHead {
+  width: auto;
+}
+
+.tabsHead :global(.tab) {
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 14px;
+}
+
+@media (max-width: 760px) {
+  .workspace { flex-direction: column; height: auto; overflow: visible; }
+  .sidebar { width: 100%; max-height: 300px; flex-shrink: 0; }
+  .mainPanel { min-height: 480px; overflow: visible; }
+}
+
+.apiItem :global(.status-toggle) { grid-column: 3; grid-row: 1; }
+.apiItem :global(.method-badge) { grid-column: 1; grid-row: 1; width: 46px; height: 21px; font-size: 10px; }
+.apiTags { grid-column: 1 / -1; }
+.apiTags:empty { display: none; }
+.methodChips { gap: 4px; }
+.methodChips button { padding: 3px 7px; }

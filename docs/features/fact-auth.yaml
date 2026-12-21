@@ -1,0 +1,416 @@
+# 认证与网关模块功能事实表（Auth 全局 + 试运行代理 + 运行密钥，复合事实表）
+# 证据三栏独立：source_evidence（源码推断）/ runtime_observations（运行观察）/ business_confirmations（业务确认），不互充。
+# 基线无 git，以扫描日期 + 文件路径 + symbol 定位；行号仅辅助、可能漂移。
+# module 字段区分：auth-global（认证与全局）/ proxy（试运行代理）/ rkey（运行密钥）。
+
+module: auth
+module_title: 认证与网关（Auth + Proxy + RuntimeKey）
+baseline: 2026-11-07 扫描；本工作区无 git/SVN，证据以「文件路径 + symbol」定位，行号辅助。
+
+features:
+
+  - feature_id: F-AUTH-CHAIN
+    name: 认证与权限过滤器链（总览型，供其他分册引用）
+    module: auth-global
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: []
+      ui_entry: ""
+      evidence:
+        - file: frontend/src/components/AuthInit.tsx
+          symbol: AuthInit
+          note: 全局守卫 + window.fetch 401 补丁（会话过期切回登录页），与过滤器链联动
+    backend:
+      apis: ["（跨切面）SessionFilter / RateLimitFilter / ApiForgeKeyFilter / ProjectQuotaFilter / RuntimeExclusionFilter"]
+      permission: ""
+      rules:
+        - 会话令牌：Cookie xinsd-api-session（HttpOnly / SameSite=Lax / Secure 按请求），TTL app.session.ttl-hours=24h，存 DB sessions 表（backend/src/main/resources/application.yml:46-49；security/SessionFilter.java）
+        - SessionFilter（@Order HIGHEST+10）只拦 /api/**，公开前缀仅 /api/auth、/api/health，OPTIONS 豁免；无会话 401 JSON（SessionFilter.java#doFilterInternal，PUBLIC 列表）
+        - ApiForgeKeyFilter（@Order HIGHEST+20）只拦运行时前缀 /mock、/db-api、/api-forward、/open（剥前缀按 kind 校验）；前三个只认 12h 临时密钥（method+后缀路径匹配签发记录），/open 认临时密钥或项目应用永久密钥（须启用+绑定，返回 apiForge.projectAppId 请求属性）；管理接口 /api/** 不拦；X-Api-Forge-Internal 内部令牌（进程启动随机）放行一切运行时前缀（security/ApiForgeKeyFilter.java#doFilterInternal；security/InternalCallToken.java；module/access/ApiForgeKeyService.java#gate）
+        - RateLimitFilter（@Order HIGHEST+12）：运行时前缀按 TCP 对端 600/min（app.ratelimit.runtime-per-minute，env APP_RATELIMIT_RUNTIME_PER_MINUTE）、AI 端点（/api/forwards/ai-chat、/api/official-call-logs/ai-diagnose）30/min；429「请求过于频繁，请稍后再试」（security/RateLimitFilter.java）
+        - ProjectQuotaFilter（@Order HIGHEST+21）：key 鉴权通过后按项目绑定额度做并发/QPS/日额度准入，429 带 Retry-After；配额服务异常 503「配额服务不可用」（security/ProjectQuotaFilter.java；项目应用侧规则归属 F-PROJAPP）
+        - 公开路径（无需会话与 key）：/api/auth/*、/api/health、/health（运行时进程）、/open/**（仅 key）、/mock|/db-api|/api-forward/**（仅 key）
+        - 进程隔离：OfficialRuntimeApplication 用 RuntimeExclusionFilter 排除管理平台全部 @RestController 与 SessionFilter/SessionService；RuntimePathFilter 只放行 /health+/open，其余 404（openruntime/RuntimeExclusionFilter.java、openruntime/RuntimePathFilter.java）；管理进程也保留一份 /open/**（单进程开发/兜底）
+        - 异常口径：ApiException 自带状态码；IllegalArgumentException 按 400；其余 500（common/GlobalExceptionHandler 与 OfficialApiService#runtime 注释同口径）
+      states: []
+      exceptions:
+        - "401 {\"error\":\"缺少 api-forge-key\"}（ApiForgeKeyService#gate，RUN-GATE-01 观察）"
+        - "401 {\"error\":\"api-forge-key 无效或已过期\"}（ApiForgeKeyService.java#gate，L197/L201；伪造 key 的 HTTP 状态码未运行记录，待回填）"
+        - "429 {\"error\":\"请求过于频繁，请稍后再试\"}（RateLimitFilter）"
+        - "401 {\"error\":\"未登录或会话已过期，请先访问 /api/auth/init 初始化会话\"}（SessionFilter.java L75）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/security/SessionFilter.java
+          symbol: SessionFilter#doFilterInternal
+          note: /api/** 会话校验与 401 文案
+        - file: backend/src/main/java/com/xinsd/apiforge/security/ApiForgeKeyFilter.java
+          symbol: ApiForgeKeyFilter#doFilterInternal
+          note: 运行时前缀密钥校验，写 {error: gate.error()}
+        - file: backend/src/main/java/com/xinsd/apiforge/security/RateLimitFilter.java
+          symbol: RateLimitFilter
+          note: 600/min 运行时 + 30/min AI
+        - file: backend/src/main/java/com/xinsd/apiforge/security/ProjectQuotaFilter.java
+          symbol: ProjectQuotaFilter
+          note: 项目配额准入（详见 F-PROJAPP 分册）
+        - file: backend/src/main/java/com/xinsd/apiforge/module/access/ApiForgeKeyService.java
+          symbol: ApiForgeKeyService#gate
+          note: 401「缺少 api-forge-key」/「api-forge-key 无效或已过期」原文
+      no_ui_note: 过滤器链为基础设施能力，无管理 UI；本条目为总览型，供 Mock/DB API/编排/正式接口等项目应用分册引用。
+    gaps:
+      - 伪造 api-forge-key 的 HTTP 状态码未运行记录（RUN-GATE-01 观察到错误文案但未记状态码），待运行回填
+    requirement_ids: []
+    open_questions:
+      - BIZ-02 无角色体系：权限粒度仅「是否持有访问口令/密钥」（frontend-findings L283 印证：菜单全量展示、无角色逻辑），是否需要引入角色/工作空间级权限，待业务确认
+    related_manual_pages: ["docs/manual/auth-admin.md"]
+    related_test_cases: ["TC-AUTH-10", "TC-AUTH-13", "TC-AUTH-14", "TC-AUTH-16", "TC-AUTH-20"]
+    runtime_observations:
+      - environment: 本机隔离环境 backend 8080 直连 curl（2026-11-07，RUN-GATE-01）
+        role: 未授权调用方
+        data: 无
+        actions: "① POST /open/chat/completions 无 key；② 同路径伪造 key；③ GET /open/nonexistent-path-xyz 无 key"
+        observed_result: "① 401 {\"error\":\"缺少 api-forge-key\"}；② {\"error\":\"api-forge-key 无效或已过期\"}（HTTP 状态码未记录）；③ 同样先报「缺少 api-forge-key」→ 鉴权先于路由匹配"
+        evidence_paths: ["docs/evidence/runtime-observations.md#RUN-GATE-01"]
+        execution_status: 通过（部分项状态码待回填）
+    business_confirmations:
+      - subject: 无角色体系（BIZ-02）是否为最终口径
+        status: 待确认
+        confirmed_by: ""
+        basis: 前后端均无角色实现；无业务材料声明这是刻意设计还是待补能力
+
+  - feature_id: F-AUTH-INIT
+    name: 会话初始化/探活（init）
+    module: auth-global
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["全站 layout（无独立路由）"]
+      ui_entry: 全局守卫 AuthInit.tsx 首屏调用；401 时切换到登录表单
+      evidence:
+        - file: frontend/src/components/AuthInit.tsx
+          symbol: AuthInit
+          note: 首屏 GET /api/auth/init；后端配置 APP_ADMIN_PASSWORD 时 401 → 显示口令登录页
+    backend:
+      apis: ["GET /api/auth/init"]
+      permission: SessionFilter 公开前缀 /api/auth（security/SessionFilter.java PUBLIC 列表）
+      rules:
+        - 无 body；携带已登录会话 Cookie 时复用，直接返回 {authenticated, userId, workspaceId}（module/auth/SessionService.java#init）
+        - 配置了 APP_ADMIN_PASSWORD（口令登录启用）且未登录：抛 401「未登录」，前端据此展示登录页（SessionService#init，SessionFilter.java L34 注释同口径）
+        - 未启用口令登录：SessionFilter.ensureSession 自动创建匿名会话并写 Cookie（SessionFilter.java#ensureSession）
+      states: 无会话 → 匿名会话（Cookie 下发）→ 已登录会话（口令登录后）
+      exceptions:
+        - "401「未登录」（仅口令登录启用且未登录时）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/auth/AuthController.java
+          symbol: AuthController（GET /api/auth/init）
+          note: 无类级前缀
+        - file: backend/src/main/java/com/xinsd/apiforge/module/auth/SessionService.java
+          symbol: SessionService#init
+          note: 已有会话复用 / 口令模式 401
+      no_ui_note: 管理页无独立 UI；登录表单由 AuthInit 全局守卫承载。
+    gaps: []
+    requirement_ids: []
+    open_questions:
+      - init 返回的 userId/workspaceId 当前无权限用途（无角色体系 BIZ-02），字段语义待业务确认
+    related_manual_pages: ["docs/manual/auth-admin.md"]
+    related_test_cases: ["TC-AUTH-01", "TC-AUTH-02", "TC-AUTH-03"]
+    runtime_observations:
+      - environment: 本机隔离环境 backend 8080 + frontend 3000（2026-11-07，RUN-WALK-01）
+        role: 匿名会话（登录未启用模式）
+        data: 本机开发库既有数据
+        actions: 浏览器逐页访问全部 13 个导航路由
+        observed_result: 全部页面正常渲染、数据加载正常，全程匿名会话有效（init/会话链路走查级通过）
+        evidence_paths: ["docs/evidence/runtime-observations.md#RUN-WALK-01", "docs/evidence/shots-20261107/"]
+        execution_status: 通过（走查级，非全功能回归）
+    business_confirmations:
+      - subject: 生产部署是否启用口令登录（BIZ-01）
+        status: 待确认
+        confirmed_by: ""
+        basis: RUN-AUTH-01 观察到当前为登录未启用模式；docs/reports/测试执行报告-20261031.md 同口径；生产口径无依据
+
+  - feature_id: F-AUTH-LOGIN
+    name: 口令登录
+    module: auth-global
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["全站 layout（登录表单）"]
+      ui_entry: AuthInit.tsx 登录表单（口令模式下 401 后展示）
+      evidence:
+        - file: frontend/src/components/AuthInit.tsx
+          symbol: AuthInit
+          note: POST /api/auth/login 成功后渲染应用
+    backend:
+      apis: ["POST /api/auth/login"]
+      permission: SessionFilter 公开前缀 /api/auth
+      rules:
+        - body {password}；缺省按空串（AuthController/SessionService#login）
+        - 口令未配置：直接 ensureSession 返回「登录未启用」（SessionService#login）——RUN-AUTH-01 观察到该模式任意口令也建立会话
+        - 口令比较用 MessageDigest.isEqual（常量时间）（SessionService#matches）
+        - 按来源地址节流：失败计数见 F-AUTH-THROTTLE（module/auth/LoginThrottle.java）
+        - 成功：sessions 表插入、Set-Cookie xinsd-api-session、清除该来源失败记录（SessionService#login；LoginThrottle）
+      states: 未登录 → 登录成功（会话 Cookie）→ 节流记录清除
+      exceptions:
+        - "401「访问口令不正确」（SessionService#login）"
+        - "429「尝试次数过多，请稍后再试」（LoginThrottle 锁定期内）"
+        - "200 {\"sessionInitialized\":true,\"message\":\"登录未启用\"}（口令未配置时，非错误）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/auth/SessionService.java
+          symbol: SessionService#login / #matches
+          note: 登录主流程与常量时间比较
+        - file: backend/src/main/java/com/xinsd/apiforge/module/auth/LoginThrottle.java
+          symbol: LoginThrottle
+          note: MAX_FAILURES=5 / LOCK_MILLIS=15*60*1000L
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions:
+      - BIZ-01 生产是否启用口令（同 F-AUTH-INIT）
+    related_manual_pages: ["docs/manual/auth-admin.md"]
+    related_test_cases: ["TC-AUTH-04", "TC-AUTH-05", "TC-AUTH-06", "TC-AUTH-07", "TC-AUTH-08", "TC-AUTH-09", "TC-AUTH-12"]
+    runtime_observations:
+      - environment: 本机隔离环境 backend 8080（2026-11-07，RUN-AUTH-01）
+        role: 未登录访客
+        data: 无
+        actions: "POST /api/auth/login，body {} 与 {\"password\":\"wrong-password-123\"}"
+        observed_result: 两者均 200 {\"sessionInitialized\":true,\"message\":\"登录未启用\"}，Set-Cookie: xinsd-api-session=...（HttpOnly, SameSite=Lax, Max-Age=86400）
+        evidence_paths: ["docs/evidence/runtime-observations.md#RUN-AUTH-01"]
+        execution_status: 通过
+    business_confirmations:
+      - subject: 登录未启用（免口令）模式是否允许上生产（BIZ-01）
+        status: 待确认
+        confirmed_by: ""
+        basis: 当前部署为免口令模式（RUN-AUTH-01）；生产启用与否无业务依据
+
+  - feature_id: F-AUTH-THROTTLE
+    name: 登录失败节流与锁定
+    module: auth-global
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: []
+      ui_entry: ""
+      evidence: []
+    backend:
+      apis: ["（内嵌于 POST /api/auth/login）"]
+      permission: SessionFilter 公开前缀（随登录接口）
+      rules:
+        - 按来源地址节流：连续 5 次口令失败锁定 15 分钟（MAX_FAILURES=5，LOCK_MILLIS=15min，module/auth/LoginThrottle.java 常量已核对）
+        - 进程内 Map 存储，上限 1 万条目（LoginThrottle）
+        - 锁定期内 429「尝试次数过多，请稍后再试」，不校验口令
+        - 登录成功后清除该来源失败记录（SessionService#login → LoginThrottle）
+      states: 正常 → 失败累计 → 锁定（15min）→ 自动解锁 / 成功清除
+      exceptions:
+        - "429「尝试次数过多，请稍后再试」"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/auth/LoginThrottle.java
+          symbol: LoginThrottle（MAX_FAILURES / LOCK_MILLIS / lockedUntil）
+          note: 锁定窗口按 lastFailure/lockedUntil 判定
+      no_ui_note: 纯后端安全能力，无 UI。
+    gaps:
+      - 节流状态为进程内 Map：进程重启即清零、多实例部署不共享（单进程部署下风险可控，多实例口径待核对）
+    requirement_ids: []
+    open_questions:
+      - 多实例/集群部署时失败锁定是否需要共享存储，待确认
+      - 锁定 15 分钟的时长是否为业务定版参数，待确认
+    related_manual_pages: ["docs/manual/auth-admin.md"]
+    related_test_cases: ["TC-AUTH-07", "TC-AUTH-08", "TC-AUTH-09"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-AUTH-EXPIRE
+    name: 会话过期与全局 401 处理
+    module: auth-global
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["全站 layout"]
+      ui_entry: 全局 window.fetch 补丁（AuthInit.tsx，一次性）
+      evidence:
+        - file: frontend/src/components/AuthInit.tsx
+          symbol: AuthInit
+          note: 任何业务接口 401 且响应体含会话过期标记（/api/auth/init）时，通知门控切回登录页；认证接口自身豁免；网络错误放行渲染由页面错误提示兜底
+    backend:
+      apis: ["（跨切面，作用于 /api/**）"]
+      permission: SessionFilter（@Order HIGHEST+10）
+      rules:
+        - 会话 TTL app.session.ttl-hours 默认 24h（application.yml:46-49），存 DB sessions 表；过期后请求视为无会话
+        - 无/过期会话统一 401 JSON，响应体含「/api/auth/init」标记，供前端识别切回登录页（SessionFilter.java L75）
+        - Cookie 属性：HttpOnly、SameSite=Lax、Secure 按请求、Max-Age=86400（SessionFilter；RUN-AUTH-01 观察一致）
+      states: 会话有效 → 过期（TTL 24h）→ 401 → 前端切回登录页 → 重新 init/login
+      exceptions:
+        - "401 {\"error\":\"未登录或会话已过期，请先访问 /api/auth/init 初始化会话\"}（SessionFilter.java L75）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/security/SessionFilter.java
+          symbol: SessionFilter#doFilterInternal
+          note: 401 文案原文（含 /api/auth/init 标记）
+        - file: backend/src/main/resources/application.yml
+          symbol: app.session
+          note: cookie-name / ttl-hours=24 / default-user
+      no_ui_note: 无独立 UI；由全局守卫承载。
+    gaps: []
+    requirement_ids: []
+    open_questions:
+      - 会话过期后是否需要「重新登录保留现场」等体验要求，无业务依据
+    related_manual_pages: ["docs/manual/auth-admin.md"]
+    related_test_cases: ["TC-AUTH-10", "TC-AUTH-11"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-AUTH-BINDGUARD
+    name: 部署安全兜底（未配口令强制回环绑定）
+    module: auth-global
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: []
+      ui_entry: ""
+      evidence: []
+    backend:
+      apis: ["（启动期配置，非 HTTP 接口）"]
+      permission: ""
+      rules:
+        - 已设置口令（app.auth.password=${APP_ADMIN_PASSWORD:} 非空）：不干预监听地址（config/AdminBindGuard.java#decide UNCHANGED）
+        - 未设置口令且未显式配置 server.address：管理端口强制只监听 127.0.0.1，启动日志 WARN「未配置 APP_ADMIN_PASSWORD，管理端口只监听 127.0.0.1」（AdminBindGuard#customize LOOPBACK）
+        - 未设置口令且显式配置非回环地址（localhost/127.0.0.1/::1 之外）：启动失败，IllegalStateException「未配置 APP_ADMIN_PASSWORD，拒绝监听 <address>。请设置口令，或只绑定 127.0.0.1 / ::1」（AdminBindGuard REJECT）
+        - 仅作用于管理进程（@ConditionalOnProperty spring.application.name=apiforge-backend）；正式运行时进程不走此限制（AdminBindGuard 类注释）
+      states: []
+      exceptions:
+        - "启动失败：IllegalStateException「未配置 APP_ADMIN_PASSWORD，拒绝监听 …」（未配口令且显式绑非回环地址）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/config/AdminBindGuard.java
+          symbol: AdminBindGuard#decide / #customize
+          note: 回环判定含 localhost 大小写不敏感与 InetAddress.isLoopbackAddress
+        - file: backend/src/main/resources/application.yml
+          symbol: app.auth.password
+          note: 注释「留空则不启用登录，同时管理端口只监听 127.0.0.1。要监听其他地址必须先设置口令」
+      no_ui_note: 部署期兜底能力，无 UI；详见 docs/manual/auth-admin.md「部署安全兜底」任务。
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/auth-admin.md"]
+    related_test_cases: []
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-PROXY-TRIAL
+    name: 平台内试运行代理（POST /api/proxy）
+    module: proxy
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/（Mock 运行调试）", "/api-client（调试）"]
+      ui_entry: MockRunPanel「运行调试」；API 接入页调试器
+      evidence:
+        - file: frontend/src/app/page.tsx
+          symbol: MockRunPanel
+          note: POST /api/proxy 发送试运行请求
+        - file: frontend/src/app/api-client/page.tsx
+          symbol: page
+          note: POST /api/proxy 转发出站请求；方法白名单 GET/POST/PUT/DELETE/PATCH/OPTIONS/HEAD
+    backend:
+      apis: ["POST /api/proxy"]
+      permission: 管理会话（SessionFilter 拦 /api/**）；不要求 api-forge-key
+      rules:
+        - 入参 {url, method, headers, requestBody}；url/method 必填，缺则 400「url and method are required」（module/proxy/ProxyService.java#proxy）
+        - 免 key 原理一（sendTrial）：目标为本平台运行时前缀（/mock /db-api /api-forward /open）时改写到 publicBaseUrl 并注入内部令牌头 X-Api-Forge-Internal，ApiForgeKeyFilter 见该头直接放行（integration/OutboundHttpClient.java#sendTrial；security/InternalCallToken.java；security/ApiForgeKeyFilter.java#doFilterInternal）
+        - 免 key 原理二（sendToSelf）：目标与请求 Host 同主机时改写为 localhost，使命中 loopback 白名单走 sendToSelf 免 key（ProxyService.java#rewriteSelfOriginToLoopback，依赖 server.forward-headers-strategy=framework）
+        - 出站统一受 SSRF 守卫：私网/内网地址默认拦截（app.ssrf.allow-private=${APP_SSRF_ALLOW_PRIVATE:false}），拦截原因带 host:port（security/SsrfGuard.java#blockedMessage 注释：不带路径与查询以免把凭据打进错误信息）
+        - 重定向最多 3 次；响应体上限 2MB（OutboundHttpClient#send；application.yml ssrf/timeout 配置区）
+        - 响应 content-type 含 application/json 时解析为对象，否则原样文本；返回 {statusCode, headers, data, elapsedMs}（ProxyService#proxy）
+      states: 无存储；纯出站 HTTP
+      exceptions:
+        - "400「url and method are required」"
+        - SSRF 拦截（拦截文案源自 SsrfGuard#blockedMessage，含 host:port；原文未逐字核对，待核对）
+        - "非 ApiException 的发送异常包装为 {error, status:500, elapsedMs}（ProxyFailure），不抛 500"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/proxy/ProxyService.java
+          symbol: ProxyService#proxy / #rewriteSelfOriginToLoopback
+          note: 校验、同主机改写、响应信封
+        - file: backend/src/main/java/com/xinsd/apiforge/integration/OutboundHttpClient.java
+          symbol: OutboundHttpClient#sendTrial / #sendToSelf / #send
+          note: 运行时前缀改写 + 内部令牌注入；重定向与 2MB 上限
+        - file: backend/src/main/java/com/xinsd/apiforge/security/SsrfGuard.java
+          symbol: SsrfGuard
+          note: 私网拦截，allow-private 默认 false（application.yml:70-71）
+      no_ui_note: ""
+    gaps:
+      - 前端提示「只放行平台自身 /mock 地址与公网地址」（api-forward/page.tsx:1373）不完整：后端实际还放行本平台 /db-api、/api-forward、/open 运行时路径，且同主机目标改写 localhost 免 key（后端探索疑点 6）——提示文案与后端口径不一致
+    requirement_ids: []
+    open_questions:
+      - 代理对任意公网地址开放（默认仅 SSRF 私网拦截、无目标白名单）是否符合安全预期，待业务确认
+      - 2MB 响应体上限与重定向 ≤3 次是否为业务定版参数，待确认
+    related_manual_pages: ["docs/manual/auth-admin.md"]
+    related_test_cases: ["TC-AUTH-17", "TC-AUTH-18", "TC-AUTH-19"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-RKEY-ISSUE
+    name: 签发 12 小时临时 api-forge-key
+    module: rkey
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/", "/db-api", "/api-forward", "/official-api(+[id])", "/project-apps（列表 cURL 场景）"]
+      ui_entry: 各列表/详情「复制 cURL」（CopyCurlButton）
+      evidence:
+        - file: frontend/src/lib/curl.ts
+          symbol: buildCurlCommands
+          note: POST /api/runtime-keys 签发 12h key 写入 cURL 命令；kind 亦仅 4 种（curl.ts:21-22）
+        - file: frontend/src/components/CopyCurlButton.tsx
+          symbol: CopyCurlButton
+          note: 按钮入口（frontend-findings L15 同）
+    backend:
+      apis: ["POST /api/runtime-keys"]
+      permission: 管理会话（SessionFilter /api/**）
+      rules:
+        - 入参 {kind, apiId} 均必填，空则 400「kind 与 apiId 不能为空」（module/access/ApiForgeKeyService.java#issue，L55-56）
+        - kind 白名单 mock/db-api/forward/official，无 api-client；越界 400「kind 必须是 mock、db-api、forward 或 official」（ApiForgeKeyService#lookup default 分支，L156）
+        - 签发前按 kind 解析源接口记录并固化 method+path；official 存去前缀 runtimePath，与网关校验同口径（module/official/OfficialApiService.java#runtimePath）；对应源不存在 404「Mock 不存在」等（ApiForgeKeyService#lookup 各分支）
+        - 签发时顺带删除全表过期 key（ApiForgeKeyService#issue → ApiForgeKeyMapper.deleteExpired）
+        - key 限 12h TTL（TTL_HOURS=12）；token 为 32 字节 hex 随机数（ApiForgeKeyService#randomToken）
+        - 校验侧：/mock、/db-api、/api-forward 只认临时密钥且 method+后缀路径须匹配签发记录（ApiForgeKeyService#gate + #permits）；/open 另认项目永久密钥
+      states: 签发（runtime-keys 表插入）→ 有效（≤12h）→ 过期（401 无效或已过期；下次签发时全表清理）
+      exceptions:
+        - "400「kind 与 apiId 不能为空」"
+        - "400「kind 必须是 mock、db-api、forward 或 official」"
+        - "404「Mock 不存在」等（源接口缺失，按 kind 文案不同）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/access/ApiForgeKeyService.java
+          symbol: ApiForgeKeyService#issue / #lookup / #gate / #permits
+          note: 400/404 文案与 TTL 常量
+        - file: backend/src/main/java/com/xinsd/apiforge/security/ApiForgeKeyFilter.java
+          symbol: ApiForgeKeyFilter#doFilterInternal
+          note: 运行时按 (method, 剥前缀路径) 校验
+      no_ui_note: 签发本身无独立管理页，由「复制 cURL」按钮承载；密钥仅用于运行时前缀（/mock /db-api /api-forward /open），不用于 /api/**。
+    gaps:
+      - kind 白名单口径冲突：frontend-findings.md L15 写「支持 mock/db/forward/api-client/official」，但后端与前端 curl.ts 实际均仅 4 种、无 api-client（后端探索疑点 2）——文档口径需修正
+    requirement_ids: []
+    open_questions:
+      - 12h TTL 是否为业务定版参数（是否需要可配置/可吊销），待确认
+      - api-client 是否需要支持临时密钥（当前运行时也无 /api-client 前缀，逻辑上不需要），待核对
+    related_manual_pages: ["docs/manual/auth-admin.md"]
+    related_test_cases: ["TC-AUTH-14", "TC-AUTH-15", "TC-AUTH-16"]
+    runtime_observations:
+      - environment: 本机隔离环境 backend 8080 直连 curl（2026-11-07，RUN-GATE-01，间接）
+        role: 未授权调用方
+        data: 无
+        actions: POST /open/chat/completions 携伪造 key
+        observed_result: "{\"error\":\"api-forge-key 无效或已过期\"}——无效 key 校验文案与 F-RKEY 校验链一致（HTTP 状态码未记录，待回填）"
+        evidence_paths: ["docs/evidence/runtime-observations.md#RUN-GATE-01"]
+        execution_status: 通过（部分项状态码待回填）
+    business_confirmations:
+      - subject: 临时密钥 12h TTL 与无吊销接口是否满足运维要求
+        status: 待确认
+        confirmed_by: ""
+        basis: 源码 TTL_HOURS=12、无独立吊销端点（仅签发时清理过期）；无业务依据
+
+coverage_summary:
+  total_features: 8   # F-AUTH-CHAIN/INIT/LOGIN/THROTTLE/EXPIRE/BINDGUARD + F-PROXY-TRIAL + F-RKEY-ISSUE
+  with_source_evidence: 8
+  runtime_verified: 4 # F-AUTH-INIT（RUN-WALK-01 走查级）/ F-AUTH-LOGIN（RUN-AUTH-01）/ F-AUTH-CHAIN（RUN-GATE-01）/ F-RKEY-ISSUE（RUN-GATE-01 间接）
+  business_confirmed: 0 # 全部业务确认项（BIZ-01/BIZ-02 等）均待确认
+
+# 跨模块校对点备忘：
+# 1. 项目应用永久密钥、绑定、配额字段与 UI 归属 F-PROJAPP 分册（ProjectQuotaFilter 规则在此仅作链路引用）。
+# 2. /mock /db-api /api-forward /open 各运行时入口的功能条目分别归属 F-MOCK/F-DBAPI/F-FWD/F-OFFICIAL；本表 F-AUTH-CHAIN 只描述鉴权链路。
+# 3. BIZ-01（登录未启用模式）/BIZ-02（无角色体系）为跨分册业务确认项，落在 open_questions/business_confirmations。

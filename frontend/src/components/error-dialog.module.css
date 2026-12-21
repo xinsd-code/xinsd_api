@@ -1,0 +1,62 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 12020;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.2);
+  backdrop-filter: none;
+}
+
+.dialog {
+  width: min(420px, calc(100vw - 32px));
+  border-radius: var(--radius-xl);
+  border: 1px solid rgba(234, 88, 12, 0.14);
+  background: var(--color-bg-card);
+  box-shadow: var(--shadow-xl);
+  overflow: hidden;
+}
+
+.body {
+  padding: 22px 24px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-full);
+  background: rgba(234, 88, 12, 0.08);
+  color: #c2410c;
+}
+
+.title {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--color-text);
+}
+
+.message {
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--color-text-secondary);
+  word-break: break-all;
+}
+
+.footer {
+  padding: 14px 24px 20px;
+  display: flex;
+  justify-content: center;
+  border-top: 1px solid rgba(226, 232, 240, 0.9);
+  background: rgba(255, 255, 255, 0.78);
+}

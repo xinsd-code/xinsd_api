@@ -1,0 +1,106 @@
+.workspace {
+  display: flex;
+  height: 100%;
+  gap: 16px;
+  overflow: hidden;
+}
+
+.sidebar {
+  width: 288px;
+  background: white;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+
+.sidebarHeader {
+  padding: 16px;
+  border-bottom: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sidebarTitle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 600;
+  font-size: 16px;
+  letter-spacing: 0;
+}
+
+.apiList {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 0;
+}
+
+.apiItem {
+  padding: 10px 16px;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.apiItem:hover {
+  background: var(--color-bg-subtle);
+}
+
+.apiItem.active {
+  background: var(--color-bg-subtle);
+  border-right: 3px solid var(--color-primary);
+}
+
+.mainPanel {
+  flex: 1;
+  background: white;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: var(--shadow-md);
+}
+
+.editorBody {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.emptyCenter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--color-text-muted);
+  font-size: 14px;
+  flex-direction: column;
+  gap: 12px;
+  text-align: center;
+  padding: 40px;
+}
+
+/* 头部居中 tabs：内容自适应宽 + 36px 轨道（.tab 压到 28px 适配） */
+.tabsHead {
+  width: auto;
+}
+
+.tabsHead :global(.tab) {
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 14px;
+}
+
+@media (max-width: 760px) {
+  .workspace { flex-direction: column; height: auto; overflow: visible; }
+  .sidebar { width: 100%; max-height: 300px; flex-shrink: 0; }
+  .mainPanel { min-height: 480px; overflow: visible; }
+}

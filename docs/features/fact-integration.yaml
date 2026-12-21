@@ -1,0 +1,647 @@
+# AI 模型管理（aimodel）+ API 接入（apiclient）复合功能事实表
+# 证据三栏独立：source_evidence（源码推断）/ runtime_observations（运行观察）/ business_confirmations（业务确认），不互充。
+# 基线无 git，以扫描日期 + 文件路径 + symbol 定位；行号仅辅助、可能漂移。
+# module 字段区分 aimodel / apiclient 两个子模块；错误文案均为 backend/src 源码原文（2026-11-07 核对）。
+
+module: integration-aimodel-apiclient
+module_title: AI 模型管理 + API 接入（集成两模块）
+baseline: 2026-11-07 扫描；本工作区无 git/SVN，证据以「文件路径 + symbol」定位，行号辅助。
+
+features:
+
+  # ───────────────── 模块一：AI 模型管理（/model-management，AiModelController 6 端点）─────────────────
+
+  - feature_id: F-AIMODEL-LIST
+    name: 模型来源列表与默认对话模型解析
+    module: aimodel
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/model-management"]
+      ui_entry: 侧边栏「资源配置 → 模型管理」；各 AI 功能页的模型选择下拉复用本列表
+      evidence:
+        - file: frontend/src/app/model-management/page.tsx
+          symbol: page
+          note: 来源列表（类型标签 chat/embedding、默认标记）；PanelMode overview/create/edit
+        - file: frontend/src/app/db-api-editor/[id]/page.tsx
+          symbol: page
+          note: AI Chat 面板模型下拉 GET /api/ai-models（消费方示例）
+    backend:
+      apis: ["GET /api/ai-models"]
+      permission: 会话（security/SessionFilter.java#doFilterInternal）
+      rules:
+        - summary 不含 authToken 明文、不解密；单行坏密文（如换过密钥的历史数据）只丢该行展示、不拖垮列表（backend/src/main/java/com/xinsd/apiforge/module/aimodel/AiModelService.java#list 注释）
+        - 默认对话模型解析 defaultChat：isDefault=1 的 chat 优先 → 无默认取第一个 chat 模型兜底 → 无任何 chat 模型时 400（AiModelService#defaultChat）；消费方如定时任务 AI 运行分析（F-SCHED-XXL-ANALYZE）、编排 AI 对话
+        - 无 workspace 隔离（ai_models 表无 workspace 列；GAP-11 cross-ref，不展开）
+      states: []
+      exceptions:
+        - "400 \"请先在模型管理里配置一个对话模型\"（defaultChat 无 chat 模型时；消费侧 AI 功能降级报错）"
+        - "401 {\"error\":\"未登录或会话已过期，请先访问 /api/auth/init 初始化会话\"}"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/aimodel/AiModelService.java
+          symbol: AiModelService#list / #defaultChat
+          note: 只读
+      no_ui_note: ""
+    gaps:
+      - defaultChat 的「取第一个 chat 模型兜底」顺序依赖 findAll 返回序，非显式业务规则，跨消费方口径一致但无文档约定
+    requirement_ids: []
+    open_questions:
+      - ai_models 是否应按工作空间隔离（GAP-11），待业务确认
+    related_manual_pages: ["docs/manual/integration.md"]
+    related_test_cases: ["TC-INT-07", "TC-INT-08"]
+    runtime_observations:
+      - environment: 本机隔离环境 backend 8080 + frontend 3000（2026-11-07）
+        role: 匿名会话（登录未启用模式）
+        data: 本机开发库既有数据
+        actions: 浏览器走查访问 /model-management
+        observed_result: 页面正常渲染；对话模型/Embedding 双 tab、默认来源/Model ID 配置可见，无白屏/报错
+        evidence_paths: ["docs/evidence/shots-20261107/13-model-management.png"]
+        execution_status: 通过（走查级，非全功能回归）
+    business_confirmations:
+      - subject: 默认对话模型兜底顺序（默认标记→第一个）是否为对外承诺口径
+        status: 待确认
+        confirmed_by: ""
+        basis: 源码实现顺序；无业务材料依据
+
+  - feature_id: F-AIMODEL-CREATE
+    name: 创建模型来源
+    module: aimodel
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/model-management"]
+      ui_entry: 模型管理新建表单（name/modelType/baseUrl/authType bearer|自定义 header/authToken/authHeaderName/modelIds/defaultModelId/isDefault）
+      evidence:
+        - file: frontend/src/app/model-management/page.tsx
+          symbol: page
+          note: validateDraft 客户端校验 + 后端 POST /api/ai-models/validate 连通性校验双层，再 POST /api/ai-models 保存
+    backend:
+      apis: ["POST /api/ai-models"]
+      permission: 会话
+      rules:
+        - 入参 AiModelRequest{name,modelType(chat|embedding),baseUrl,authType(none|bearer|custom-header),authToken,authHeaderName,modelIds,defaultModelId,isDefault}（backend/src/main/java/com/xinsd/apiforge/module/aimodel/AiModelService.java#sanitize/#validate）
+        - authType 非白名单值回退 bearer（sanitize）
+        - baseUrl 经 LlmClient#normalizeBaseUrl 归一
+        - defaultModelId 不在 modelIds 列表内时回退首个 Model ID
+        - 对话与 Embedding 双类型默认来源互斥：isDefault=true 先清同类型旧默认（mapper.clearDefault，@Transactional）；chat 与 embedding 的默认标记相互独立
+        - authToken 加密落库（CryptoService）
+      states: 未保存 → 已保存（ai_models 主表）；默认标记在「同类型内」全局唯一
+      exceptions:
+        - "400 \"模型名称不能为空\""
+        - "400 \"Base URL 不能为空\""
+        - "400 \"请至少配置一个 Model ID\"（Model ID 校验至少一个可用）"
+        - "400 \"请选择默认 Model ID\""
+        - "400 \"Bearer Token 不能为空\""
+        - "400 \"自定义鉴权 Header 名称不能为空\""
+        - "400 \"自定义鉴权值不能为空\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/aimodel/AiModelService.java
+          symbol: AiModelService#create / validate / sanitize（错误文案 2026-11-07 源码核对）
+          note: 201 返回 summary
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions:
+      - modelIds 列表本身是否要求经连通校验逐个可用（当前仅校验非空、连通验证按 baseUrl 整体探测），待核对
+    related_manual_pages: ["docs/manual/integration.md"]
+    related_test_cases: ["TC-INT-01", "TC-INT-03", "TC-INT-04"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-AIMODEL-GET
+    name: 模型来源详情查询
+    module: aimodel
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/model-management"]
+      ui_entry: 来源列表条目进入编辑视图
+      evidence:
+        - file: frontend/src/app/model-management/page.tsx
+          symbol: page
+          note: 详情加载；toEditableProfile 注释「后端不再回传明文 Token」
+    backend:
+      apis: ["GET /api/ai-models/{id}"]
+      permission: 会话（无 workspace 隔离，GAP-11 cross-ref）
+      rules:
+        - authToken 返回掩码（AiModelService#toResponse）
+      states: []
+      exceptions:
+        - "404 \"模型配置不存在\"（AiModelService#require）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/aimodel/AiModelService.java
+          symbol: AiModelService#get / toResponse / require
+          note: 只读
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/integration.md"]
+    related_test_cases: ["TC-INT-05", "TC-INT-08"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-AIMODEL-UPDATE
+    name: 更新模型来源
+    module: aimodel
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/model-management"]
+      ui_entry: 编辑表单保存（PUT /api/ai-models/{id}）
+      evidence:
+        - file: frontend/src/app/model-management/page.tsx
+          symbol: page
+          note: 编辑已有来源时 authToken 留空 = 沿用原 Token
+    backend:
+      apis: ["PUT|PATCH /api/ai-models/{id}"]
+      permission: 会话
+      rules:
+        - 合并旧值后同一 sanitize/validate；authToken 为掩码/空/字段缺省 = 沿用原值（AiModelService#update）
+        - isDefault=true 先清同类型旧默认（与 create 同规则）
+      states: 已保存 → 更新（默认标记变化即时影响各 AI 功能的 defaultChat 解析）
+      exceptions:
+        - "404 \"模型配置不存在\""
+        - 同 F-AIMODEL-CREATE 的 400 系列（合并后校验）
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/aimodel/AiModelService.java
+          symbol: AiModelService#update
+          note: "@Transactional（默认互斥清理）"
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/integration.md"]
+    related_test_cases: ["TC-INT-04", "TC-INT-05"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-AIMODEL-DELETE
+    name: 删除模型来源
+    module: aimodel
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/model-management"]
+      ui_entry: 来源列表删除按钮（确认弹窗）
+      evidence:
+        - file: frontend/src/app/model-management/page.tsx
+          symbol: page
+          note: DELETE /api/ai-models/{id}
+    backend:
+      apis: ["DELETE /api/ai-models/{id}"]
+      permission: 会话
+      rules:
+        - chat 类型是当前最后一个时禁止删除（AiModelService#delete：chatCount<=1 拦截）；embedding 类型无此保护
+        - 无落库引用检查——模型按请求选择（注释：编排/nl2data 等按请求选择），但运行分析、正式接口诊断依赖「存在可用的对话模型」
+      states: 已保存 → 删除（若为默认来源，同类型默认标记随之消失，defaultChat 回退第一个）
+      exceptions:
+        - "400 \"该模型是当前唯一的对话模型，运行分析、接口诊断等功能仍在使用，无法删除。请先新增其他对话模型。\""
+        - "404 \"模型配置不存在\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/aimodel/AiModelService.java
+          symbol: AiModelService#delete（错误文案 2026-11-07 源码核对，147 行附近）
+          note: —
+      no_ui_note: ""
+    gaps:
+      - embedding 模型无「最后一个」删除保护，删除后 embedding 消费方（如语义生成）行为待核对
+    requirement_ids: []
+    open_questions:
+      - 最后一个 embedding 模型删除是否也应有保护（当前仅 chat 保护），待业务确认
+    related_manual_pages: ["docs/manual/integration.md"]
+    related_test_cases: ["TC-INT-06"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-AIMODEL-VALIDATE
+    name: 模型连通性验证
+    module: aimodel
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/model-management"]
+      ui_entry: 表单「测试连接」（保存前调用）
+      evidence:
+        - file: frontend/src/app/model-management/page.tsx
+          symbol: validateDraft
+          note: 客户端校验 + POST /api/ai-models/validate 双层
+    backend:
+      apis: ["POST /api/ai-models/validate"]
+      permission: 会话
+      rules:
+        - 与 update 相同的「掩码/空 token 沿用原值」逻辑（编辑态用存储 token 完成验证，不回传）
+        - LlmClient#verify 实调目标 baseUrl 探测连通
+        - 成功返回 {valid:true,message,signature}；signature 为客户端原表单（token 统一掩码）的固定键序 JSON，供前端本地比对；失败无 signature，失败信息经 400 异常透出
+      states: []
+      exceptions:
+        - "400 同 create 的必填/鉴权校验文案"
+        - "400 透出 LlmClient verify 失败 message（原文由上游探测结果决定，未在证据文件引用，待核对）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/aimodel/AiModelService.java
+          symbol: AiModelService#validate（AiModelValidation，159-180 行区域）
+          note: 副作用：外部 LLM 探测调用
+      no_ui_note: ""
+    gaps:
+      - 连通失败 message 原文依赖上游返回，未固定，待运行核对
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/integration.md"]
+    related_test_cases: ["TC-INT-02"]
+    runtime_observations: []
+    business_confirmations: []
+
+  # ───────────────── 模块二：API 接入（/api-client，ApiClientController 10 端点）─────────────────
+
+  - feature_id: F-APICL-LIST
+    name: API 接入列表（分组与环境变量徽标）
+    module: apiclient
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/api-client"]
+      ui_entry: 侧边栏「接口开发 → API 接入」；列表左侧分组树 + 右侧编辑器
+      evidence:
+        - file: frontend/src/app/api-client/page.tsx
+          symbol: page（groupVarCounts / fetchGroupVarCounts）
+          note: 分组名称右侧环境变量数量徽标渲染条件 (groupVarCounts[g] ?? 0) > 0——**数量为 0 时不显示徽标**；徽标 title「N 个环境变量」；分组设置按钮打开变量弹窗
+        - file: frontend/src/app/api-client/page.tsx
+          symbol: page（草稿/已发布标记）
+          note: 页头「草稿/已发布」标记 = 已保存配置 vs 最新发布版本对比
+    backend:
+      apis: ["GET /api/api-client"]
+      permission: 会话
+      rules:
+        - 全表返回，无 workspace 隔离（ApiClientService#list；GAP-11 cross-ref，不展开）
+        - 分组环境变量数据来自 GET /api/groups/{name}/variables（shared rule：see F-GROUP-*，分组与环境变量端点归属 GroupController，本表不展开）；变量解析 resolveVariables 在前端调试发送时做占位符替换
+      states: []
+      exceptions:
+        - "401 会话失效（SessionFilter 全局口径）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/apiclient/ApiClientService.java
+          symbol: ApiClientService#list
+          note: 只读
+      no_ui_note: ""
+    gaps:
+      - "临时密钥 kind 白名单口径冲突（GAP-04 cross-ref，不展开）：GAP-04 已证实「runtime-keys kind 白名单仅 mock/db-api/forward/official，无 api-client；前端 curl.ts 实际只发 4 种」；而 frontend-findings.md 记载 curl.ts「支持 mock/db/forward/api-client/official」五种。两处证据口径冲突，如实记录、以 GAP-04 复核结论（前端 curl.ts 为准）暂作准；试运行临时密钥后端不支持 api-client 来源。"
+    requirement_ids: []
+    open_questions:
+      - api_clients 是否按工作空间隔离（GAP-11），待业务确认
+      - 「复制 cURL」在 /api-client 列表的签发范围（4 种 or 5 种）以最终源码复核为准（GAP-04）
+    related_manual_pages: ["docs/manual/integration.md"]
+    related_test_cases: ["TC-INT-10", "TC-INT-17", "TC-INT-18"]
+    runtime_observations:
+      - environment: 本机隔离环境 backend 8080 + frontend 3000（2026-11-07）
+        role: 匿名会话（登录未启用模式）
+        data: 本机开发库既有数据
+        actions: 浏览器走查访问 /api-client
+        observed_result: 页面正常渲染；接口收藏夹形态：分组 + 环境变量徽标（1 个变量）+ 方法徽标 + 新建接口接入，无白屏/报错
+        evidence_paths: ["docs/evidence/shots-20261107/02-api-client.png"]
+        execution_status: 通过（走查级，非全功能回归）
+    business_confirmations: []
+
+  - feature_id: F-APICL-CREATE
+    name: 创建 API 接入
+    module: apiclient
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/api-client"]
+      ui_entry: 「新建接口接入」；深链 ?new=1
+      evidence:
+        - file: frontend/src/app/api-client/page.tsx
+          symbol: page（HTTP_METHODS）
+          note: "const HTTP_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS', 'HEAD']——方法白名单含 OPTIONS/HEAD（GAP-17 cross-ref：历史文档未列，不展开）"
+        - file: frontend/src/app/api-client/page.tsx
+          symbol: saveCurrent
+          note: 客户端必填校验 toast「接口名称和 URL 不能为空」；非 GET/HEAD 请求体 JSON 结构校验 toast「请求体 JSON 格式有误，请先修复后再保存」
+    backend:
+      apis: ["POST /api/api-client"]
+      permission: 会话
+      rules:
+        - name/url/method 必填；method 大写归一（ApiClientService#create）
+        - sample 可为 null（空样例写 NULL，303-307 行区域）
+      states: 未保存 → 已保存（api_clients 主表）
+      exceptions:
+        - "400 \"name, url, and method are required\"（原文为英文，源码核对 ApiClientService 42 行）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/apiclient/ApiClientService.java
+          symbol: ApiClientService#create
+          note: 201
+      no_ui_note: ""
+    gaps:
+      - 后端对 method 仅做非空+大写归一、无白名单拦截（白名单在前端 HTTP_METHODS 与调试侧），与 DB API 的保存期 METHODS 白名单口径不同（对照记录，风险待评估）
+    requirement_ids: []
+    open_questions:
+      - 保存期是否应加 method 白名单（当前任意大写字符串可保存），待业务确认
+    related_manual_pages: ["docs/manual/integration.md"]
+    related_test_cases: ["TC-INT-09"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-APICL-GET
+    name: 接入详情查询
+    module: apiclient
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/api-client?client=<id>"]
+      ui_entry: 列表条目点击进入编辑视图（深链 ?client=）
+      evidence:
+        - file: frontend/src/app/api-client/page.tsx
+          symbol: page
+          note: 详情加载含 sample（配置设计右侧 SamplePanel 展示已保存样例）
+    backend:
+      apis: ["GET /api/api-client/{id}"]
+      permission: 会话（无 workspace 隔离，GAP-11 cross-ref）
+      rules:
+        - 响应含 sample（调试样例）
+      states: []
+      exceptions:
+        - "404 \"API Client not found\"（原文英文）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/apiclient/ApiClientService.java
+          symbol: ApiClientService（详情读取，56/73 行区域）
+          note: 只读
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/integration.md"]
+    related_test_cases: ["TC-INT-13"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-APICL-UPDATE
+    name: 更新接入与运行调试样例留存
+    module: apiclient
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/api-client"]
+      ui_entry: 编辑视图「保存」；运行调试 tab「接口调试」按钮与「保存为样例」
+      evidence:
+        - file: frontend/src/app/api-client/page.tsx
+          symbol: saveCurrent（payload 字段 name/apiGroup/url/method/description/requestHeaders/requestParams/requestBody）
+          note: "**主保存 payload 不含 sample**——样例走独立保存路径"
+        - file: frontend/src/app/api-client/page.tsx
+          symbol: saveSample / doSaveSample
+          note: "**样例保存为独立 PUT /api/api-client/{id}，请求体仅 {sample: lastRunSample}**（存 api_clients.sample）；已有样例覆盖前弹「原样例 vs 本次结果」左右对比确认；未保存接口先提示「请先保存接口配置，再保存样例」"
+        - file: frontend/src/app/api-client/page.tsx
+          symbol: page（接口调试按钮）
+          note: 「接口调试」按钮仅在运行调试视图渲染（viewMode==='run' 条件）并直接调用 handleSend 发送 POST /api/proxy（shared rule：see F-PROXY-*，出站代理与 SSRF 约束归 F-PROXY，不展开）；配置设计视图无该按钮，调试需先切换 tab。任务口径「跳转/发送双行为」与源码单行为不符——见本条 gaps
+        - file: frontend/src/app/api-client/page.tsx
+          symbol: page（运行调试）
+          note: "方法白名单 GET/POST/PUT/DELETE/PATCH/OPTIONS/HEAD；非 GET/HEAD 自动补 Content-Type: application/json；调试请求序号守卫：切换接口/再次发送丢弃在途响应（防止把 A 的响应/样例错存进 B）；变量解析失败 toast「存在未解析的变量占位符 <列表>，请检查「<分组>」分组的环境变量」"
+    backend:
+      apis: ["PUT|PATCH /api/api-client/{id}"]
+      permission: 会话
+      rules:
+        - 直接吃原始 Map：字段缺省 = 保留旧值，显式 null = 清空（如 sample 置空）（ApiClientController 注释 + ApiClientService#fromBody 295-317）
+        - sample 作为普通字段随 Map 保存（独立 PUT 只带 {sample} 时其余字段保留旧值，由上一条规则保证）
+      states: 已保存 → 更新；样例独立于主保存的时间线（主保存不触碰样例，样例 PUT 不触碰其余字段）
+      exceptions:
+        - "404 \"API Client not found\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/apiclient/ApiClientService.java
+          symbol: ApiClientService#fromBody / update
+          note: 前端双路径（saveCurrent 无 sample / doSaveSample 仅 sample）与后端 Map 合并语义配合
+      no_ui_note: ""
+    gaps:
+      - "**配置设计「三模块堆叠（请求/响应/后置处理）」口径与源码不符（待核对）**：当前 /api-client 配置设计为左列纵向堆叠四段（基本信息/请求头/查询参数/请求体）+ 右列已保存样例面板（请求入参/响应状态/响应内容三区）；page.tsx 全文无「后置处理」模块（frontend/src 全仓 grep 无「后置」命中）。任务/历史口径记载的「后置处理」在当前代码未发现，标记待核对（新疑点）"
+      - "**「接口调试按钮跳转/发送双行为」口径与源码不符（待核对）**：源码中按钮仅存在于运行调试视图且仅发送（单行为）；未见「跳转」分支"
+    requirement_ids: []
+    open_questions:
+      - 「请求/响应/后置处理」三模块堆叠是设计意图（未实现）还是口径过期？待产品确认
+      - 接口调试按钮是否存在计划中的跳转行为（如从配置设计直达调试并发送）？待产品确认
+    related_manual_pages: ["docs/manual/integration.md"]
+    related_test_cases: ["TC-INT-11", "TC-INT-12", "TC-INT-13"]
+    runtime_observations: []
+    business_confirmations:
+      - subject: 配置设计是否应有「后置处理」模块
+        status: 待确认
+        confirmed_by: ""
+        basis: 源码无该模块；任务口径记载存在
+      - subject: 接口调试按钮的「跳转/发送双行为」
+        status: 待确认
+        confirmed_by: ""
+        basis: 源码仅发送单行为
+
+  - feature_id: F-APICL-DELETE
+    name: 删除接入
+    module: apiclient
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/api-client"]
+      ui_entry: 编辑视图删除按钮（确认弹窗）
+      evidence:
+        - file: frontend/src/app/api-client/page.tsx
+          symbol: page（handleDelete）
+          note: DELETE /api/api-client/{id}
+    backend:
+      apis: ["DELETE /api/api-client/{id}"]
+      permission: 会话
+      rules:
+        - DependencyService#requireApiDeletable("api-client", id)（shared rule：see F-DEP-*，引用登记与拒绝文案见依赖与删除保护模块事实表，不展开）
+        - 连带删除 api_client_versions
+      states: 已保存/已发布 → 删除（含全部版本快照）
+      exceptions:
+        - "404 \"API Client not found\""
+        - "400 依赖拒绝（文案见 F-DEP-*，shared rule）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/apiclient/ApiClientService.java
+          symbol: ApiClientService#delete（81-87 行区域）
+          note: —
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/integration.md"]
+    related_test_cases: ["TC-INT-16"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-APICL-VERSIONS
+    name: 接入版本列表
+    module: apiclient
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/api-client"]
+      ui_entry: 版本 tab（VersionHistoryPanel）
+      evidence:
+        - file: frontend/src/app/api-client/page.tsx
+          symbol: VersionHistoryPanel
+          note: GET /api/api-client/{id}/versions
+    backend:
+      apis: ["GET /api/api-client/{id}/versions"]
+      permission: 会话
+      rules: []
+      states: []
+      exceptions:
+        - "404 \"API Client not found\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/apiclient/ApiClientService.java
+          symbol: ApiClientService（版本列表读取）
+          note: 只读
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/integration.md"]
+    related_test_cases: ["TC-INT-14", "TC-INT-15"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-APICL-PUBLISH
+    name: 发布接入版本
+    module: apiclient
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/api-client"]
+      ui_entry: 「发布」按钮 → PublishVersionDialog（内容相同返回 400 时提示保留在弹窗内）
+      evidence:
+        - file: frontend/src/app/api-client/page.tsx
+          symbol: PublishVersionDialog
+          note: POST /api/api-client/{id}/versions
+    backend:
+      apis: ["POST /api/api-client/{id}/versions"]
+      permission: 会话
+      rules:
+        - "**版本快照不含调试样例 sample 与 id/时间戳**（ApiClientService#versionConfig 238-249）"
+        - 与最新版本配置 JSON 全同则拒绝
+      states: 已保存配置 → vN 快照（api_client_versions）；API 接入无独立运行时前缀，版本由跨模块消费（编排目标固定版本 / 正式接口上架冻结快照）；版本解析统一规则 shared rule：see F-DBAPI-RUNTIME（resolveConfig）
+      exceptions:
+        - "400 \"配置与最新版本 v<N> 完全相同，未生成新版本\""
+        - "404 \"API Client not found\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/apiclient/ApiClientService.java
+          symbol: ApiClientService#publishVersion / versionConfig（95 行错误文案源码核对）
+          note: —
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/integration.md"]
+    related_test_cases: ["TC-INT-14"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-APICL-VERSION-GET
+    name: 版本详情查询
+    module: apiclient
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/api-client"]
+      ui_entry: 版本面板查看版本配置
+      evidence:
+        - file: frontend/src/app/api-client/page.tsx
+          symbol: VersionHistoryPanel
+          note: GET /api/api-client/{id}/versions/{vid}
+    backend:
+      apis: ["GET /api/api-client/{id}/versions/{versionId}"]
+      permission: 会话
+      rules:
+        - 返回不含 sample 的版本快照
+      states: []
+      exceptions:
+        - "404 \"版本不存在\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/apiclient/ApiClientService.java
+          symbol: ApiClientService（版本详情读取，121/133 行区域）
+          note: 只读
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/integration.md"]
+    related_test_cases: ["TC-INT-14"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-APICL-RESTORE
+    name: 恢复接入版本
+    module: apiclient
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/api-client"]
+      ui_entry: 版本面板恢复按钮
+      evidence:
+        - file: frontend/src/app/api-client/page.tsx
+          symbol: VersionHistoryPanel
+          note: POST /api/api-client/{id}/versions/{versionId}/restore
+    backend:
+      apis: ["POST /api/api-client/{id}/versions/{versionId}/restore"]
+      permission: 会话
+      rules:
+        - 快照写回主表，**样例（sample）与时间戳不变**（ApiClientService 129-140）
+        - 另有内部入口 restoreFromSnapshot（正式接口还原用，非 HTTP 端点）
+      states: 历史版本快照 → 主表实时配置更新
+      exceptions:
+        - "404 \"版本不存在\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/apiclient/ApiClientService.java
+          symbol: ApiClientService#restoreFromSnapshot（HTTP 侧恢复入口）/#restoreFromSnapshot（内部入口）
+          note: —
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/integration.md"]
+    related_test_cases: ["TC-INT-15"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-APICL-VERSION-DEL
+    name: 删除接入版本
+    module: apiclient
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/api-client"]
+      ui_entry: 版本面板删除按钮
+      evidence:
+        - file: frontend/src/app/api-client/page.tsx
+          symbol: VersionHistoryPanel
+          note: DELETE /api/api-client/{id}/versions/{vid}
+    backend:
+      apis: ["DELETE /api/api-client/{id}/versions/{versionId}"]
+      permission: 会话
+      rules:
+        - 被固定引用时 DependencyService#requireVersionDeletable 拒绝（编排目标/fetch 节点/定时任务固定版本引用）（ApiClientService 155-164；shared rule：see F-DEP-* / F-DBAPI-VERSION-DEL，不展开）
+      states: 版本快照删除 → 以该版本冻结上架的正式接口不受影响（冻结快照独立存储，shared rule：see F-OFFICIAL-*）
+      exceptions:
+        - "404 \"版本不存在\""
+        - "400 依赖拒绝（文案见 F-DEP-*，shared rule）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/apiclient/ApiClientService.java
+          symbol: ApiClientService（版本删除，155-164 行区域）
+          note: —
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/integration.md"]
+    related_test_cases: ["TC-INT-16"]
+    runtime_observations: []
+    business_confirmations: []
+
+coverage_summary:
+  total_features: 16        # aimodel 6（F-AIMODEL-LIST/CREATE/GET/UPDATE/DELETE/VALIDATE）+ apiclient 10（F-APICL-LIST/CREATE/GET/UPDATE/DELETE/VERSIONS/PUBLISH/VERSION-GET/RESTORE/VERSION-DEL）
+  with_source_evidence: 16
+  runtime_verified: 2       # 仅 F-AIMODEL-LIST、F-APICL-LIST 经 RUN-WALK-01 页面走查验证
+  business_confirmed: 0     # 全部业务确认项均待确认
+
+# 跨模块校对点备忘（shared rule 引用不展开）：
+# 1. 删除/版本删除保护：DependencyService#requireApiDeletable / #requireVersionDeletable —— see F-DEP-*（文案已在 F-DBAPI-DELETE 展开）。
+# 2. 版本解析统一规则（指定版本→快照 / null→最新已发布 / 从未发布→实时配置）：see F-DBAPI-RUNTIME。
+# 3. 12h 临时密钥体系（POST /api/runtime-keys）：see F-RKEY-*；api-client 来源的 kind 白名单缺口 → GAP-04（口径冲突已在本表 F-APICL-LIST gaps 如实记录）。
+# 4. 出站调试代理 POST /api/proxy 与 SSRF 约束：see F-PROXY-*。
+# 5. 分组与环境变量端点（GET/PUT /api/groups/{name}/variables）：see F-GROUP-*。
+# 6. 正式接口上架/上架新版本对 api-client 版本的消费（RepublishDialog 冻结快照）：see F-OFFICIAL-*。
+# 7. 方法白名单 OPTIONS/HEAD 与历史文档差异 → GAP-17（待核对）。
+# 8. ai_models / api_clients 无 workspace 隔离 → GAP-11（待业务确认）。
+# 9. 新口径差异（本模块新增待核对项）：配置设计「三模块堆叠（请求/响应/后置处理）」与「接口调试按钮跳转/发送双行为」均与当前源码不符，见 F-APICL-UPDATE gaps/open_questions。

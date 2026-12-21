@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Forge · 交互体验原型（焦点 / 状态 / 键盘）</title>
+<!-- 视觉一律引用 design-system/tokens.css 的语义令牌，不发明颜色 -->
+<link rel="stylesheet" href="tokens.css" />
+<style>
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: var(--space-8) var(--space-7) var(--space-12);
+    background: var(--surface-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-size: var(--text-md);
+    line-height: var(--line-height-normal);
+  }
+
+  .wrap { max-width: 1080px; margin: 0 auto; }
+
+  /* ---------- 页头 ---------- */
+  .top {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: var(--space-6); flex-wrap: wrap;
+    padding-bottom: var(--space-7);
+    border-bottom: var(--stroke-hairline) solid var(--border-hairline);
+    margin-bottom: var(--space-9);
+  }
+  .top h1 { font-size: var(--text-2xl); margin: 0 0 var(--space-2); }
+  .top p { margin: 0; color: var(--text-tertiary); max-width: var(--layout-prose-max); }
+  .top .kbd-hint { color: var(--text-secondary); }
+
+  /* ---------- 通用 ---------- */
+  section {
+    padding: var(--space-7) 0;
+    border-bottom: var(--stroke-hairline) solid var(--border-hairline);
+  }
+  section:last-of-type { border-bottom: 0; }
+  h2 {
+    font-size: var(--text-xl); margin: 0 0 var(--space-2);
+    display: flex; align-items: baseline; gap: var(--space-4);
+  }
+  h2 .num {
+    font-family: var(--font-mono); font-size: var(--text-sm);
+    color: var(--text-disabled); font-weight: var(--font-weight-regular);
+  }
+  .lede { margin: 0 0 var(--space-6); color: var(--text-tertiary); font-size: var(--text-xs); max-width: var(--layout-prose-max); }
+  .row { display: flex; gap: var(--space-5); flex-wrap: wrap; align-items: flex-start; }
+  .col { display: flex; flex-direction: column; gap: var(--space-4); }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--space-6); }
+  .note {
+    font-size: var(--text-xs); color: var(--text-tertiary);
+    background: var(--surface-sunken); border: var(--stroke-hairline) solid var(--border-subtle);
+    border-radius: var(--radius-md); padding: var(--space-4) var(--space-5);
+  }
+  .note.warn { background: var(--warning-subtle); border-color: var(--warning-border); color: var(--warning-text); }
+  code, kbd { font-family: var(--font-mono); font-size: var(--text-xs); }
+
+  /* ---------- 控件（全部用令牌） ---------- */
+  .btn {
+    display: inline-flex; align-items: center; gap: var(--space-4);
+    height: var(--control-height-lg); padding: 0 var(--space-6);
+    border-radius: var(--radius-md); border: var(--stroke-hairline) solid transparent;
+    font: inherit; font-size: var(--text-md); font-weight: var(--font-weight-medium);
+    cursor: pointer; white-space: nowrap;
+    transition: background-color var(--transition-fast), border-color var(--transition-fast);
+  }
+  .btn-primary { background: var(--control-primary-bg); color: var(--control-primary-fg); border-color: var(--control-primary-border); }
+  .btn-primary:hover { background: var(--control-primary-bg-hover); }
+  .btn-primary:active { background: var(--control-primary-bg-active); }
+  .btn-secondary { background: var(--surface-default); color: var(--text-primary); border-color: var(--border-default); }
+  .btn-secondary:hover { background: var(--surface-hover); }
+  .btn-danger { background: var(--danger-subtle); color: var(--danger-text); border-color: var(--danger-border); }
+  .btn-danger:hover { background: var(--danger); color: var(--text-on-brand); }
+  .btn-ghost { background: transparent; color: var(--text-secondary); }
+  .btn-ghost:hover { background: var(--surface-hover); color: var(--text-primary); }
+
+  .field {
+    height: var(--control-height-lg); padding: 0 var(--space-5);
+    background: var(--surface-default); color: var(--text-primary);
+    border: var(--stroke-hairline) solid var(--border-field);
+    border-radius: var(--radius-md); font: inherit; font-size: var(--text-md);
+    min-width: 220px;
+  }
+  /* 需要稳定圆角 / 不被裁剪的控件用 shadow 版焦点环 */
+  .ring-shadow:focus-visible { outline: none; box-shadow: var(--focus-ring-shadow); }
+  .field::placeholder { color: var(--text-disabled); }
+
+  /* ---------- 焦点回显 ---------- */
+  .echo {
+    font-family: var(--font-mono); font-size: var(--text-xs);
+    background: var(--code-bg); color: var(--code-fg);
+    border-radius: var(--radius-md); padding: var(--space-4) var(--space-5);
+    min-height: 38px; display: flex; align-items: center; gap: var(--space-4);
+    white-space: pre-wrap; word-break: break-all;
+  }
+  .echo b { color: var(--forge-code-string); font-weight: var(--font-weight-medium); }
+
+  /* ---------- 主题开关 ---------- */
+  .switch { display: inline-flex; align-items: center; gap: var(--space-4); cursor: pointer; user-select: none; }
+  .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .switch .track {
+    width: 40px; height: 22px; border-radius: var(--radius-full);
+    background: var(--border-default); position: relative;
+    transition: background-color var(--transition-fast);
+  }
+  .switch .track::after {
+    content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px;
+    border-radius: 50%; background: var(--surface-default);
+    transition: transform var(--transition-fast);
+  }
+  .switch input:checked + .track { background: var(--brand); }
+  .switch input:checked + .track::after { transform: translateX(18px); }
+  .switch input:focus-visible + .track { box-shadow: var(--focus-ring-shadow); }
+
+  /* ---------- 状态卡片 ---------- */
+  .statebox {
+    border: var(--stroke-hairline) solid var(--border-subtle);
+    border-radius: var(--radius-lg); background: var(--surface-default);
+    padding: var(--space-7); display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center;
+    gap: var(--space-4); min-height: 190px;
+  }
+  .statebox .ico { font-size: 28px; line-height: 1; color: var(--text-tertiary); }
+  .statebox .t { font-size: var(--text-lg); font-weight: var(--font-weight-semibold); }
+  .statebox .d { font-size: var(--text-xs); color: var(--text-tertiary); max-width: 30ch; }
+
+  /* ---------- 骨架 ---------- */
+  .sk { background: var(--surface-sunken); border-radius: var(--radius-sm); position: relative; overflow: hidden; }
+  .sk-line { height: 10px; }
+  .sk-list { display: flex; flex-direction: column; gap: var(--space-4); width: 100%; }
+  .sk-item {
+    display: flex; align-items: center; gap: var(--space-5);
+    height: var(--row-height-default); padding: 0 var(--space-5);
+    border: var(--stroke-hairline) solid var(--border-hairline); border-radius: var(--radius-md);
+  }
+  .sk-item .b { width: 46px; height: 18px; flex: none; }
+  .sk-item .l { flex: 1; height: 10px; }
+  .sk-item .s { width: 64px; height: 10px; flex: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    .sk::after {
+      content: ''; position: absolute; inset: 0;
+      background: linear-gradient(90deg, transparent, var(--surface-hover), transparent);
+      animation: forge-sweep 1.4s var(--ease-in-out) infinite;
+    }
+  }
+  @keyframes forge-sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+
+  .spinner {
+    width: 22px; height: 22px; border-radius: 50%; flex: none;
+    border: 2px solid var(--border-default);
+    border-top-color: var(--brand);
+    animation: forge-spin 0.8s linear infinite;
+  }
+  @keyframes forge-spin { to { transform: rotate(360deg); } }
+
+  /* ---------- 四态列表（容器等高，切换不跳） ---------- */
+  .panes { position: relative; }
+  .pane { display: none; }
+  .pane.on { display: block; }
+  .stable { min-height: 158px; }
+
+  /* ---------- 错误三类 ---------- */
+  .banner {
+    display: flex; align-items: flex-start; gap: var(--space-5);
+    padding: var(--space-5) var(--space-6);
+    border: var(--stroke-hairline) solid var(--danger-border);
+    background: var(--danger-subtle); color: var(--danger-text);
+    border-radius: var(--radius-md); font-size: var(--text-md);
+  }
+  .banner .body { flex: 1; }
+  .banner strong { display: block; margin-bottom: 2px; }
+  .banner .sub { font-size: var(--text-xs); color: var(--text-secondary); }
+
+  .fieldwrap { display: flex; flex-direction: column; gap: var(--space-3); }
+  .label { font-size: var(--text-xs); font-weight: var(--font-weight-medium); color: var(--text-secondary); }
+  .field.err { border-color: var(--danger); }
+  .field.err:focus-visible { outline: none; box-shadow: 0 0 0 1px var(--surface-default), 0 0 0 3px var(--danger); }
+  .fielderr { font-size: var(--text-xs); color: var(--danger-text); display: flex; gap: var(--space-3); align-items: center; }
+
+  /* ---------- 模态 ---------- */
+  .overlay {
+    position: fixed; inset: 0; z-index: var(--z-modal);
+    background: var(--surface-overlay);
+    display: flex; align-items: center; justify-content: center; padding: var(--space-8);
+  }
+  .overlay[hidden] { display: none; }
+  .modal {
+    width: min(440px, 92vw); background: var(--surface-raised);
+    border: var(--stroke-hairline) solid var(--border-subtle);
+    border-radius: var(--radius-xl); box-shadow: var(--shadow-modal);
+    padding: var(--space-7); display: flex; flex-direction: column; gap: var(--space-4);
+  }
+  .modal .eyebrow { font-size: var(--text-xs); color: var(--text-tertiary); }
+  .modal h3 { margin: 0; font-size: var(--text-lg); }
+  .modal p { margin: 0; color: var(--text-secondary); font-size: var(--text-md); }
+  .modal .actions { display: flex; justify-content: flex-end; gap: var(--space-4); margin-top: var(--space-4); }
+
+  /* ---------- 抽屉 ---------- */
+  .scrim {
+    position: fixed; inset: 0; z-index: var(--z-drawer);
+    background: var(--surface-scrim); display: flex; justify-content: flex-end;
+  }
+  .scrim[hidden] { display: none; }
+  .drawer {
+    width: min(var(--layout-drawer-width-md), 92vw); height: 100%;
+    background: var(--surface-raised);
+    border-left: var(--stroke-hairline) solid var(--border-subtle);
+    box-shadow: var(--shadow-modal);
+    padding: var(--space-7); display: flex; flex-direction: column; gap: var(--space-6);
+    overflow: auto;
+  }
+  .drawer h3 { margin: 0; font-size: var(--text-lg); }
+  .drawer .item {
+    display: flex; flex-direction: column; gap: var(--space-3);
+    padding: var(--space-5); border: var(--stroke-hairline) solid var(--border-hairline);
+    border-radius: var(--radius-md); background: var(--surface-inset);
+  }
+
+  /* ---------- tablist ---------- */
+  .tablist {
+    display: inline-flex; gap: 2px; padding: 2px;
+    border: var(--stroke-hairline) solid var(--border-subtle);
+    border-radius: var(--radius-md); background: var(--surface-sunken);
+  }
+  .tablist .tab {
+    height: var(--control-height-md); padding: 0 var(--space-6);
+    border: var(--stroke-hairline) solid transparent; border-radius: var(--radius-sm);
+    background: transparent; color: var(--text-tertiary);
+    font: inherit; font-size: var(--text-xs); font-weight: var(--font-weight-medium); cursor: pointer;
+  }
+  .tablist .tab[aria-selected="true"] {
+    background: var(--surface-raised); border-color: var(--border-default); color: var(--text-primary);
+  }
+  .tabpanel { margin-top: var(--space-5); padding: var(--space-6); background: var(--surface-default);
+    border: var(--stroke-hairline) solid var(--border-subtle); border-radius: var(--radius-lg); min-height: 76px; }
+
+  /* ---------- 命令面板 ---------- */
+  .cmdk {
+    position: fixed; inset: 0; z-index: var(--z-command);
+    background: var(--surface-overlay);
+    display: flex; align-items: flex-start; justify-content: center; padding: 12vh var(--space-8) var(--space-8);
+  }
+  .cmdk[hidden] { display: none; }
+  .cmdk-panel {
+    width: min(520px, 92vw); background: var(--surface-raised);
+    border: var(--stroke-hairline) solid var(--border-subtle);
+    border-radius: var(--radius-xl); box-shadow: var(--shadow-modal); overflow: hidden;
+  }
+  .cmdk-panel input {
+    width: 100%; height: var(--control-height-xl); padding: 0 var(--space-6);
+    border: 0; border-bottom: var(--stroke-hairline) solid var(--border-hairline);
+    background: transparent; color: var(--text-primary); font: inherit; font-size: var(--text-lg);
+  }
+  .cmdk-panel input:focus-visible { outline: none; box-shadow: inset 0 0 0 var(--focus-ring-width) var(--focus-ring); }
+  .cmdk-list { max-height: 260px; overflow: auto; padding: var(--space-3); }
+  .cmdk-item {
+    display: flex; align-items: center; gap: var(--space-5); width: 100%;
+    padding: var(--space-4) var(--space-5); border: 0; border-radius: var(--radius-md);
+    background: transparent; color: var(--text-primary); font: inherit; font-size: var(--text-md);
+    text-align: left; cursor: pointer;
+  }
+  .cmdk-item[aria-selected="true"] { background: var(--surface-selected); color: var(--brand-text); }
+  .cmdk-foot {
+    padding: var(--space-4) var(--space-6); border-top: var(--stroke-hairline) solid var(--border-hairline);
+    font-size: var(--text-xs); color: var(--text-tertiary); display: flex; gap: var(--space-6);
+  }
+
+  /* ---------- toast ---------- */
+  .toastzone {
+    position: fixed; right: var(--space-10); bottom: var(--space-10);
+    z-index: var(--z-toast); display: flex; flex-direction: column; gap: var(--space-4);
+    align-items: flex-end; pointer-events: none;
+  }
+  .toast {
+    pointer-events: auto;
+    display: flex; align-items: center; gap: var(--space-5);
+    min-width: 240px; max-width: 380px;
+    padding: var(--space-5) var(--space-6);
+    background: var(--surface-inverse); color: var(--text-inverse);
+    border-radius: var(--radius-lg); box-shadow: var(--shadow-modal);
+    font-size: var(--text-md);
+  }
+  .toast.danger { background: var(--danger); color: var(--text-on-brand); }
+  .toast .msg { flex: 1; }
+  .toast button {
+    height: var(--control-height-sm); padding: 0 var(--space-4);
+    border-radius: var(--radius-sm); border: var(--stroke-hairline) solid currentColor;
+    background: transparent; color: inherit; font: inherit; font-size: var(--text-xs); cursor: pointer;
+  }
+  .toast .x { padding: 0 var(--space-3); border: 0; font-size: var(--text-lg); line-height: 1; }
+  @media (prefers-reduced-motion: no-preference) {
+    .toast { animation: forge-toast-in var(--duration-normal) var(--ease-out-quart); }
+  }
+  @keyframes forge-toast-in { from { opacity: 0; transform: translateY(8px); } }
+
+  /* ---------- 工具 ---------- */
+  .pill {
+    display: inline-flex; align-items: center; gap: var(--space-3);
+    font-family: var(--font-mono); font-size: var(--text-2xs);
+    padding: 2px var(--space-4); border-radius: var(--radius-xs);
+    background: var(--brand-subtle); color: var(--brand-text); border: var(--stroke-hairline) solid var(--brand-border);
+  }
+  .lim {
+    font-size: var(--text-2xs); color: var(--warning-text);
+    border: var(--stroke-hairline) dashed var(--warning-border);
+    background: var(--warning-subtle);
+    border-radius: var(--radius-sm); padding: 2px var(--space-4); display: inline-block;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ============ 页头 ============ -->
+  <div class="top">
+    <div>
+      <h1>Forge · 交互体验原型</h1>
+      <p>
+        本页用于验证 <strong>焦点可见性、键盘可达性、四态一致性、浮层焦点管理</strong>。
+        视觉全部引用 <code>tokens.css</code> 的语义令牌。请直接按 <kbd>Tab</kbd> 开始走查——
+        <span class="kbd-hint">页面上每个焦点都会在下方「焦点回显」中显示。</span>
+      </p>
+    </div>
+    <label class="switch">
+      <input type="checkbox" id="themeToggle" />
+      <span class="track"></span>
+      <span>深色主题（当前：<b id="themeName">浅色</b>）</span>
+    </label>
+  </div>
+
+  <p class="note">
+    <strong>原型限制（诚实标注）：</strong>
+    ① 焦点环、对比度均可用下方「焦点回显」与肉眼验证；② 未做真实网络请求，加载/失败均为模拟；
+    ③ 未做移动端验证，本页仅按桌面键盘场景编排；④ 画布节点（@xyflow/react）未纳入本原型。
+  </p>
+
+  <!-- ============ 1. 焦点环 ============ -->
+  <section id="s1">
+    <h2><span class="num">01</span> 焦点环与 Tab 顺序</h2>
+    <p class="lede">
+      规则：一律 <code>:focus-visible</code>，宽度 <code>--focus-ring-width</code>、间隙 <code>--focus-ring-offset</code>、颜色 <code>--focus-ring</code>。
+      需要稳定圆角或不被 <code>overflow</code> 裁剪的控件改用 <code>box-shadow: var(--focus-ring-shadow)</code>（右侧输入框即此版）。
+      请切换浅/深主题各走一遍，两种主题下焦点环都应清晰可见。
+    </p>
+    <div class="row">
+      <button class="btn btn-primary">主操作按钮</button>
+      <button class="btn btn-secondary">次操作按钮</button>
+      <button class="btn btn-ghost">幽灵按钮</button>
+      <button class="btn btn-danger">危险操作</button>
+      <input class="field ring-shadow" placeholder="输入框（shadow 版焦点环）" />
+      <button class="btn btn-secondary" id="fakeIconBtn" aria-label="关闭面板（图标按钮，用 aria-label 提供可访问名）">✕</button>
+    </div>
+    <div class="echo" id="focusEcho">按 <b>Tab</b> 开始……（回显：标签名 · 可访问名 · role）</div>
+  </section>
+
+  <!-- ============ 2. 空态对照 ============ -->
+  <section id="s2">
+    <h2><span class="num">02</span> 空态对照：无数据 vs 无搜索结果</h2>
+    <p class="lede">结构固定为「图标 + 一句话 + 一个动作」。两种空态的<strong>图标、文案、动作都不同</strong>——「无数据」引导创建，「无搜索结果」引导清除筛选。</p>
+    <div class="grid2">
+      <div class="statebox">
+        <div class="ico" aria-hidden="true">📦</div>
+        <div class="t">还没有 Mock 接口</div>
+        <div class="d">新建一个接口，几秒钟就能跑起来。</div>
+        <button class="btn btn-primary">＋ 新建接口</button>
+      </div>
+      <div class="statebox">
+        <div class="ico" aria-hidden="true">🔍</div>
+        <div class="t">没有匹配「user」的接口</div>
+        <div class="d">试试换个关键词，或清除筛选条件。</div>
+        <button class="btn btn-secondary">清除筛选</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 3. 加载态对照 ============ -->
+  <section id="s3">
+    <h2><span class="num">03</span> 加载态：骨架优先，避免布局跳动</h2>
+    <p class="lede">
+      结构已知的列表/表单用<strong>骨架</strong>（灰块与真实行同尺寸，高度用 <code>--row-height-default</code>）；
+      时长不可知（试跑请求、AI 生成）才用<strong>转圈</strong>。容器恒有 <code>min-height</code>，因此下方两种状态切换时<strong>卡片高度不跳</strong>。
+    </p>
+    <div class="row" style="align-items:stretch">
+      <div class="col" style="flex:1;min-width:300px">
+        <span class="label">骨架屏（列表加载）</span>
+        <div class="stable">
+          <div class="sk-list">
+            <div class="sk-item"><span class="sk b"></span><span class="sk l"></span><span class="sk s"></span></div>
+            <div class="sk-item"><span class="sk b"></span><span class="sk l"></span><span class="sk s"></span></div>
+            <div class="sk-item"><span class="sk b"></span><span class="sk l"></span><span class="sk s"></span></div>
+            <div class="sk-item"><span class="sk b"></span><span class="sk l"></span><span class="sk s"></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="col" style="flex:1;min-width:220px">
+        <span class="label">转圈（时长不可知的操作）</span>
+        <div class="stable statebox" style="min-height:158px">
+          <div class="spinner" role="progressbar" aria-label="正在执行编排试运行"></div>
+          <div class="t" style="font-size:var(--text-md)">正在执行编排试运行…</div>
+          <div class="d">预计 3–8 秒</div>
+        </div>
+      </div>
+      <div class="col" style="flex:1;min-width:220px">
+        <span class="label">按钮内加载（锁宽，不跳）</span>
+        <div class="stable statebox" style="min-height:158px">
+          <button class="btn btn-primary" id="saveBtn" style="min-width:104px" aria-busy="false">保存配置</button>
+          <div class="d">点击后换成「保存中…」，<br/>按钮宽度不变。</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 4. 四态列表 ============ -->
+  <section id="s4">
+    <h2><span class="num">04</span> 四态骨架：加载 / 有数据 / 空 / 出错（切换不跳）</h2>
+    <p class="lede">同一容器在「加载中 → 有数据 → 空 → 出错」之间切换，<strong>布局高度恒定</strong>。用下面的按钮来回切，观察卡片与标题是否位移。</p>
+    <div class="row" style="margin-bottom:var(--space-6)">
+      <button class="btn btn-secondary" data-pane="loading">加载中</button>
+      <button class="btn btn-secondary" data-pane="data">有数据</button>
+      <button class="btn btn-secondary" data-pane="empty">空</button>
+      <button class="btn btn-secondary" data-pane="error">出错</button>
+    </div>
+    <div class="stable panes" id="fourState">
+      <div class="pane on" data-state="loading">
+        <div class="sk-list">
+          <div class="sk-item"><span class="sk b"></span><span class="sk l"></span><span class="sk s"></span></div>
+          <div class="sk-item"><span class="sk b"></span><span class="sk l"></span><span class="sk s"></span></div>
+          <div class="sk-item"><span class="sk b"></span><span class="sk l"></span><span class="sk s"></span></div>
+        </div>
+      </div>
+      <div class="pane" data-state="data">
+        <div class="sk-list" style="gap:var(--space-4)">
+          <div class="sk-item" style="border-color:var(--border-subtle)"><span class="pill">GET</span><span style="flex:1">/mock/user/list</span><span class="d" style="color:var(--text-tertiary);font-size:var(--text-xs)">已启用</span></div>
+          <div class="sk-item" style="border-color:var(--border-subtle)"><span class="pill" style="background:var(--success-subtle);color:var(--success-text);border-color:var(--success-border)">POST</span><span style="flex:1">/mock/order/create</span><span class="d" style="color:var(--text-tertiary);font-size:var(--text-xs)">已启用</span></div>
+          <div class="sk-item" style="border-color:var(--border-subtle)"><span class="pill" style="background:var(--danger-subtle);color:var(--danger-text);border-color:var(--danger-border)">DELETE</span><span style="flex:1">/mock/user/:id</span><span class="d" style="color:var(--text-tertiary);font-size:var(--text-xs)">已停用</span></div>
+        </div>
+      </div>
+      <div class="pane" data-state="empty">
+        <div class="statebox" style="min-height:158px">
+          <div class="ico" aria-hidden="true">📦</div>
+          <div class="t">还没有 Mock 接口</div>
+          <button class="btn btn-primary">＋ 新建接口</button>
+        </div>
+      </div>
+      <div class="pane" data-state="error">
+        <div class="banner" role="alert">
+          <span aria-hidden="true">⚠</span>
+          <div class="body">
+            <strong>获取接口列表失败（网络超时）</strong>
+            <div class="sub">这是可重试的临时失败，不会自动消失。</div>
+          </div>
+          <button class="btn btn-secondary">重试</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 5. 错误三类 ============ -->
+  <section id="s5">
+    <h2><span class="num">05</span> 错误三类：临时失败 / 校验失败 / 系统错误</h2>
+    <p class="lede">
+      A 类（可重试）用<strong>常驻 banner</strong>，不打断、不消失；B 类（需用户修正）用<strong>行内</strong>，紧贴字段并用 <code>aria-describedby</code> 关联；
+      C 类（不可恢复）用<strong>模态</strong>，打断并需确认。
+    </p>
+    <div class="grid2">
+      <div class="col">
+        <span class="label">A · 临时失败（可重试 · 常驻）</span>
+        <div class="banner" role="alert">
+          <span aria-hidden="true">⚠</span>
+          <div class="body">
+            <strong>加载接口详情失败（500）</strong>
+            <div class="sub">服务暂时不可用，请稍后重试。</div>
+          </div>
+          <button class="btn btn-secondary">重试</button>
+        </div>
+      </div>
+      <div class="col">
+        <span class="label">B · 校验失败（行内 · 定位到字段）</span>
+        <div class="fieldwrap">
+          <label class="label" for="pathInput">接口路径</label>
+          <input id="pathInput" class="field err" value="/mock/user/list" aria-invalid="true" aria-describedby="pathErr" />
+          <span class="fielderr" id="pathErr" role="status"><span aria-hidden="true">⚠</span>该路径已被「用户查询」占用，请换一个。</span>
+        </div>
+      </div>
+      <div class="col">
+        <span class="label">C · 系统错误（模态 · 打断）</span>
+        <button class="btn btn-secondary" id="openSystemError">触发系统错误弹窗</button>
+        <div class="note">模态应聚焦首个可聚焦元素、限制 Tab、Esc 关闭、关闭后焦点归还。</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 6. 轻提示 ============ -->
+  <section id="s6">
+    <h2><span class="num">06</span> 轻提示 Toast（3s 自动消失 · 最多 3 条 · 破坏性不自动消失）</h2>
+    <p class="lede">
+      成功/信息类 3 秒自动消失，最多同屏 3 条（超出则最旧出队）；<strong>破坏性操作的结果不自动消失</strong>，必须带动作或手动关闭。
+      用 Tab 可移动到 toast 内的按钮。
+    </p>
+    <div class="row">
+      <button class="btn btn-secondary" id="toastOk">成功提示（3s 消失）</button>
+      <button class="btn btn-secondary" id="toastErr">失败提示（role=alert）</button>
+      <button class="btn btn-danger" id="toastDelete">删除接口（不自动消失）</button>
+      <button class="btn btn-secondary" id="toastFlood">连点 5 次（验证上限 3）</button>
+    </div>
+    <div class="note" style="margin-top:var(--space-5)">
+      无障碍：成功/信息 → <code>role="status" aria-live="polite"</code>；失败 → <code>role="alert" aria-live="assertive"</code>。
+      容器常驻 DOM（下方 <code>.toastzone</code> 始终存在），避免动态插入的 live region 不被播报。
+    </div>
+  </section>
+
+  <!-- ============ 7. 抽屉 + 焦点陷阱 ============ -->
+  <section id="s7">
+    <h2><span class="num">07</span> 抽屉：焦点陷阱 · Esc 关闭 · 焦点归还</h2>
+    <p class="lede">
+      点下方按钮打开抽屉：Tab 应被限制在抽屉内循环；<kbd>Esc</kbd> 关闭后，焦点必须<strong>回到这个触发按钮</strong>——下方回显会证明。
+    </p>
+    <div class="row">
+      <button class="btn btn-primary" id="openDrawer">打开节点配置抽屉</button>
+      <button class="btn btn-secondary" id="otherBtnA">无关按钮 A（用于对比焦点是否归还）</button>
+    </div>
+    <div class="echo" id="drawerEcho" style="margin-top:var(--space-5)">抽屉焦点回显：尚未打开。</div>
+  </section>
+
+  <!-- ============ 8. 分段控件 ============ -->
+  <section id="s8">
+    <h2><span class="num">08</span> 分段控件 tablist：方向键 + Home / End</h2>
+    <p class="lede">
+      <code>role="tablist"</code> + <code>role="tab"</code> + <code>aria-selected</code>；<kbd>←</kbd><kbd>→</kbd> 在选项间移动，<kbd>Home</kbd> 跳首、<kbd>End</kbd> 跳尾。整组只占一个 Tab 位（roving tabindex）。
+    </p>
+    <div class="tablist" role="tablist" aria-label="接口视图">
+      <button class="tab" role="tab" id="tab-design" aria-selected="true" aria-controls="panel-design" tabindex="0">配置设计</button>
+      <button class="tab" role="tab" id="tab-run" aria-selected="false" aria-controls="panel-run" tabindex="-1">运行调试</button>
+      <button class="tab" role="tab" id="tab-dep" aria-selected="false" aria-controls="panel-dep" tabindex="-1">依赖关系</button>
+    </div>
+    <div class="tabpanel" id="panel-design" role="tabpanel" aria-labelledby="tab-design">配置设计：方法 / 路径 / 响应体 / 状态码……</div>
+    <div class="tabpanel" id="panel-run" role="tabpanel" aria-labelledby="tab-run" hidden>运行调试：发送请求后在此查看响应。</div>
+    <div class="tabpanel" id="panel-dep" role="tabpanel" aria-labelledby="tab-dep" hidden>依赖关系：引用该接口的下游资源。</div>
+  </section>
+
+  <!-- ============ 9. 命令面板 ============ -->
+  <section id="s9">
+    <h2><span class="num">09</span> 命令面板：⌘K / Ctrl+K</h2>
+    <p class="lede">
+      按 <kbd>⌘</kbd><kbd>K</kbd>（Windows <kbd>Ctrl</kbd><kbd>K</kbd>）唤出，<kbd>Esc</kbd> 关闭，<kbd>↑</kbd><kbd>↓</kbd> 移动，<kbd>Enter</kbd> 执行。
+      <strong>冲突说明：</strong>Chrome 默认把 ⌘K 用于地址栏搜索，网页内 <code>preventDefault</code> 可拦截；
+      且当焦点在输入框/文本域内时<strong>本原型会让位</strong>（不触发），避免打断打字。
+    </p>
+    <div class="row">
+      <button class="btn btn-secondary" id="openCmdk">打开命令面板</button>
+      <span class="lim">原型限制：仅演示 4 条静态命令，不执行真实跳转</span>
+    </div>
+  </section>
+
+</div>
+
+<!-- ============ Toast 容器（常驻 DOM，供 live region 使用） ============ -->
+<div class="toastzone" id="toastZone" aria-live="polite" aria-atomic="false"></div>
+
+<!-- ============ 系统错误模态 ============ -->
+<div class="overlay" id="errorModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="errTitle" tabindex="-1">
+    <div class="eyebrow" style="color:var(--danger-text)">⚠ 系统错误</div>
+    <h3 id="errTitle">会话已失效</h3>
+    <p>你的登录状态已过期，无法继续操作。请重新登录后重试；刷新页面不会丢失已保存的数据。</p>
+    <div class="actions">
+      <button class="btn btn-secondary" type="button" data-close-error>知道了</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 抽屉 ============ -->
+<div class="scrim" id="drawerScrim" hidden>
+  <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-label="节点配置面板" tabindex="-1">
+    <h3>节点配置 · 用户查询</h3>
+    <p style="margin:0;color:var(--text-tertiary);font-size:var(--text-xs)">Tab 应在此面板内循环；Esc 关闭并归还焦点。</p>
+    <div class="item">
+      <label class="label" for="d-name">节点名称</label>
+      <input id="d-name" class="field ring-shadow" value="用户查询" />
+    </div>
+    <div class="item">
+      <label class="label" for="d-limit">返回条数</label>
+      <input id="d-limit" class="field ring-shadow" value="20" />
+    </div>
+    <div class="row">
+      <button class="btn btn-primary" type="button">应用</button>
+      <button class="btn btn-secondary" type="button" data-close-drawer>取消</button>
+    </div>
+  </aside>
+</div>
+
+<!-- ============ 命令面板 ============ -->
+<div class="cmdk" id="cmdk" hidden>
+  <div class="cmdk-panel" role="dialog" aria-modal="true" aria-label="命令面板">
+    <input id="cmdkInput" placeholder="输入命令或搜索……" aria-label="搜索命令" />
+    <div class="cmdk-list" id="cmdkList" role="listbox" aria-label="命令列表"></div>
+    <div class="cmdk-foot">
+      <span>↑↓ 移动</span><span>Enter 执行</span><span>Esc 关闭</span>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ================= 主题切换 ================= */
+  var html = document.documentElement;
+  var themeToggle = document.getElementById('themeToggle');
+  var themeName = document.getElementById('themeName');
+  themeToggle.addEventListener('change', function () {
+    var dark = themeToggle.checked;
+    html.setAttribute('data-theme', dark ? 'dark' : 'light');
+    themeName.textContent = dark ? '深色' : '浅色';
+  });
+
+  /* ================= 焦点回显 ================= */
+  var echo = document.getElementById('focusEcho');
+  function nameOf(el) {
+    if (!el) return '';
+    var t = el.getAttribute && el.getAttribute('aria-label');
+    if (t) return t;
+    var txt = (el.textContent || '').trim().replace(/\s+/g, ' ');
+    return txt.slice(0, 28) || el.getAttribute('placeholder') || el.getAttribute('value') || '';
+  }
+  document.addEventListener('focusin', function (e) {
+    var el = e.target;
+    if (el === document.body) return;
+    if (echo) {
+      echo.innerHTML = '当前聚焦：<b>' + el.tagName.toLowerCase() +
+        (el.className && typeof el.className === 'string' && el.className.indexOf('btn') > -1 ? ' .btn' : '') +
+        '</b> · 可访问名「' + nameOf(el).replace(/</g, '&lt;') + '」 · role=' +
+        (el.getAttribute('role') || '（原生 ' + el.tagName.toLowerCase() + '）');
+    }
+  });
+
+  /* ================= 保存按钮：锁宽加载 ================= */
+  var saveBtn = document.getElementById('saveBtn');
+  saveBtn.addEventListener('click', function () {
+    saveBtn.setAttribute('aria-busy', 'true');
+    saveBtn.disabled = true;
+    saveBtn.textContent = '保存中…';
+    setTimeout(function () {
+      saveBtn.setAttribute('aria-busy', 'false');
+      saveBtn.disabled = false;
+      saveBtn.textContent = '保存配置';
+      pushToast('保存成功 · 12:03', 'ok');
+    }, 1400);
+  });
+
+  /* ================= 四态切换 ================= */
+  var four = document.getElementById('fourState');
+  document.querySelectorAll('[data-pane]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var target = btn.getAttribute('data-pane');
+      four.querySelectorAll('.pane').forEach(function (p) {
+        p.classList.toggle('on', p.getAttribute('data-state') === target);
+      });
+    });
+  });
+
+  /* ================= Toast ================= */
+  var zone = document.getElementById('toastZone');
+  var MAX_TOASTS = 3;
+  function pushToast(message, kind, opts) {
+    kind = kind || 'ok';
+    opts = opts || {};
+    var el = document.createElement('div');
+    el.className = 'toast' + (kind === 'danger' ? ' danger' : '');
+    // 成功/信息 polite；失败 assertive（用 role=alert）
+    el.setAttribute('role', kind === 'err' ? 'alert' : 'status');
+    el.setAttribute('aria-live', kind === 'err' ? 'assertive' : 'polite');
+
+    var msg = document.createElement('span');
+    msg.className = 'msg';
+    msg.textContent = message;
+    el.appendChild(msg);
+
+    if (opts.undo) {
+      var undo = document.createElement('button');
+      undo.type = 'button';
+      undo.textContent = '撤销';
+      undo.addEventListener('click', function () { remove(); pushToast('已撤销删除', 'ok'); });
+      el.appendChild(undo);
+    }
+    var x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'x';
+    x.setAttribute('aria-label', '关闭提示');
+    x.textContent = '×';
+    x.addEventListener('click', function () { remove(); });
+    el.appendChild(x);
+
+    var timer = null;
+    function remove() {
+      if (timer) clearTimeout(timer);
+      if (el.parentNode) el.parentNode.removeChild(el);
+    }
+    // 悬停/聚焦暂停计时
+    el.addEventListener('mouseenter', function () { if (timer) { clearTimeout(timer); timer = null; } });
+    el.addEventListener('focusin', function () { if (timer) { clearTimeout(timer); timer = null; } });
+
+    zone.appendChild(el);
+
+    // 上限：超出则最旧出队
+    var items = zone.querySelectorAll('.toast');
+    if (items.length > MAX_TOASTS) remove2(items[0]);
+    function remove2(node) { if (node && node.parentNode) node.parentNode.removeChild(node); }
+
+    // 破坏性结果不自动消失
+    if (!opts.sticky) {
+      timer = setTimeout(remove, 3000);
+    }
+    return el;
+  }
+
+  document.getElementById('toastOk').addEventListener('click', function () { pushToast('接口更新成功', 'ok'); });
+  document.getElementById('toastErr').addEventListener('click', function () { pushToast('切换状态失败，请重试', 'err'); });
+  document.getElementById('toastDelete').addEventListener('click', function () {
+    pushToast('接口「/mock/user/list」已删除', 'danger', { sticky: true, undo: true });
+  });
+  document.getElementById('toastFlood').addEventListener('click', function () {
+    pushToast('第 1 条', 'ok'); pushToast('第 2 条', 'ok'); pushToast('第 3 条', 'ok');
+    pushToast('第 4 条（最旧应出队）', 'ok'); pushToast('第 5 条（最旧应出队）', 'ok');
+  });
+
+  /* ================= 焦点陷阱（通用） ================= */
+  var FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  function trapKeydown(container, e) {
+    if (e.key !== 'Tab') return;
+    var list = Array.prototype.filter.call(container.querySelectorAll(FOCUSABLE), function (n) {
+      return n.offsetParent !== null || n === document.activeElement;
+    });
+    if (!list.length) return;
+    var first = list[0], last = list[list.length - 1];
+    // 焦点在容器本身（刚打开、尚未进入控件）时，确定性地把 Tab 送入首/尾
+    if (document.activeElement === container) {
+      e.preventDefault();
+      (e.shiftKey ? last : first).focus();
+      return;
+    }
+    if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  }
+
+  /* ================= 系统错误模态 ================= */
+  var errorModal = document.getElementById('errorModal');
+  var errDialog = errorModal.querySelector('.modal');
+  var errTrigger = null;
+  function openError() {
+    errTrigger = document.activeElement;
+    errorModal.hidden = false;
+    errDialog.focus();
+  }
+  function closeError() {
+    errorModal.hidden = true;
+    if (errTrigger) errTrigger.focus();
+  }
+  document.getElementById('openSystemError').addEventListener('click', openError);
+  errorModal.addEventListener('click', function (e) { if (e.target === errorModal) closeError(); });
+  errorModal.querySelector('[data-close-error]').addEventListener('click', closeError);
+  errorModal.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { e.preventDefault(); closeError(); return; }
+    trapKeydown(errDialog, e);
+  });
+
+  /* ================= 抽屉 ================= */
+  var scrim = document.getElementById('drawerScrim');
+  var drawer = document.getElementById('drawer');
+  var drawerTrigger = null;
+  var drawerEcho = document.getElementById('drawerEcho');
+  function openDrawer() {
+    drawerTrigger = document.activeElement;
+    scrim.hidden = false;
+    drawer.focus();
+    drawerEcho.textContent = '抽屉焦点回显：已打开，触发元素记忆为「' + nameOf(drawerTrigger) + '」。Tab 试一下，焦点不会跑出抽屉。';
+  }
+  function closeDrawer() {
+    scrim.hidden = true;
+    if (drawerTrigger) {
+      drawerTrigger.focus();
+      drawerEcho.textContent = '抽屉焦点回显：已关闭，焦点已归还到「' + nameOf(drawerTrigger) + '」。回显正确 ⇔ 焦点确实回到了触发按钮。';
+    }
+  }
+  document.getElementById('openDrawer').addEventListener('click', openDrawer);
+  drawer.querySelector('[data-close-drawer]').addEventListener('click', closeDrawer);
+  scrim.addEventListener('click', function (e) { if (e.target === scrim) closeDrawer(); });
+  scrim.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { e.preventDefault(); closeDrawer(); return; }
+    trapKeydown(drawer, e);
+  });
+
+  /* ================= tablist ================= */
+  var tablist = document.querySelector('[role="tablist"]');
+  var tabs = Array.prototype.slice.call(tablist.querySelectorAll('[role="tab"]'));
+  function selectTab(i) {
+    tabs.forEach(function (t, idx) {
+      var on = idx === i;
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+      t.tabIndex = on ? 0 : -1;
+      var panel = document.getElementById(t.getAttribute('aria-controls'));
+      if (panel) panel.hidden = !on;
+    });
+    tabs[i].focus();
+  }
+  tabs.forEach(function (t, i) {
+    t.addEventListener('click', function () { selectTab(i); });
+  });
+  tablist.addEventListener('keydown', function (e) {
+    var cur = tabs.indexOf(document.activeElement);
+    if (cur < 0) return;
+    if (e.key === 'ArrowRight') { e.preventDefault(); selectTab((cur + 1) % tabs.length); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); selectTab((cur - 1 + tabs.length) % tabs.length); }
+    else if (e.key === 'Home') { e.preventDefault(); selectTab(0); }
+    else if (e.key === 'End') { e.preventDefault(); selectTab(tabs.length - 1); }
+  });
+
+  /* ================= 命令面板 ================= */
+  var cmdk = document.getElementById('cmdk');
+  var cmdkInput = document.getElementById('cmdkInput');
+  var cmdkList = document.getElementById('cmdkList');
+  var cmdkTrigger = document.activeElement;
+  var COMMANDS = [
+    { label: '跳转到 Mock 接口', hint: '导航' },
+    { label: '跳转到 API 编排', hint: '导航' },
+    { label: '新建 Mock 接口', hint: '动作' },
+    { label: '保存当前配置 ⌘S', hint: '动作' }
+  ];
+  var cmdkIndex = 0;
+
+  function renderCmdk(filter) {
+    var q = (filter || '').trim().toLowerCase();
+    var items = COMMANDS.filter(function (c) { return !q || c.label.toLowerCase().indexOf(q) > -1; });
+    if (cmdkIndex >= items.length) cmdkIndex = 0;
+    cmdkList.innerHTML = '';
+    items.forEach(function (c, i) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cmdk-item';
+      b.setAttribute('role', 'option');
+      b.setAttribute('aria-selected', i === cmdkIndex ? 'true' : 'false');
+      b.innerHTML = '<span aria-hidden="true">▸</span><span style="flex:1">' + c.label + '</span><span class="pill">' + c.hint + '</span>';
+      b.addEventListener('click', function () { runCmdk(c); });
+      cmdkList.appendChild(b);
+    });
+    var active = cmdkList.querySelectorAll('.cmdk-item')[cmdkIndex];
+    if (active) active.scrollIntoView({ block: 'nearest' });
+  }
+  function openCmdk() {
+    cmdkTrigger = document.activeElement;
+    cmdk.hidden = false;
+    cmdkIndex = 0;
+    cmdkInput.value = '';
+    renderCmdk('');
+    cmdkInput.focus();
+  }
+  function closeCmdk() {
+    cmdk.hidden = true;
+    if (cmdkTrigger && cmdkTrigger.focus) cmdkTrigger.focus();
+  }
+  function runCmdk(c) {
+    closeCmdk();
+    pushToast('（原型）执行：' + c.label, 'ok');
+  }
+  document.getElementById('openCmdk').addEventListener('click', openCmdk);
+  cmdk.addEventListener('click', function (e) { if (e.target === cmdk) closeCmdk(); });
+  cmdkInput.addEventListener('input', function () { cmdkIndex = 0; renderCmdk(cmdkInput.value); });
+  cmdk.addEventListener('keydown', function (e) {
+    var items = cmdkList.querySelectorAll('.cmdk-item');
+    if (e.key === 'Escape') { e.preventDefault(); closeCmdk(); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); cmdkIndex = Math.min(cmdkIndex + 1, items.length - 1); renderCmdk(cmdkInput.value); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); cmdkIndex = Math.max(cmdkIndex - 1, 0); renderCmdk(cmdkInput.value); }
+    else if (e.key === 'Enter') {
+      e.preventDefault();
+      var q = cmdkInput.value.trim().toLowerCase();
+      var list = COMMANDS.filter(function (c) { return !q || c.label.toLowerCase().indexOf(q) > -1; });
+      if (list[cmdkIndex]) runCmdk(list[cmdkIndex]);
+    }
+  });
+
+  /* ================= 全局快捷键 ================= */
+  document.addEventListener('keydown', function (e) {
+    var tag = (e.target.tagName || '').toLowerCase();
+    var typing = tag === 'input' || tag === 'textarea' || e.target.isContentEditable;
+    // ⌘K / Ctrl+K：输入框内让位，避免打断打字
+    if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K') && !typing) {
+      e.preventDefault();
+      if (cmdk.hidden) openCmdk(); else closeCmdk();
+      return;
+    }
+    // ⌘S：保存（阻止浏览器「保存网页」）
+    if ((e.metaKey || e.ctrlKey) && (e.key === 's' || e.key === 'S')) {
+      e.preventDefault();
+      saveBtn.click();
+      pushToast('已触发保存（⌘S）', 'ok');
+      return;
+    }
+    // 搜索框内 Esc 清空
+    if (e.key === 'Escape' && typing && tag === 'input' && e.target.value) {
+      e.target.value = '';
+      e.target.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  });
+
+  /* 初始渲染命令面板列表 */
+  renderCmdk('');
+})();
+</script>
+</body>
+</html>

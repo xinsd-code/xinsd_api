@@ -1,0 +1,1230 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forge · 指标图表组件（QPS / 调用量）</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="charts.css">
+</head>
+<body>
+
+<header class="doc-head">
+  <div class="doc-mark">FB</div>
+  <div>
+    <h1>指标图表 · 组件样式 <span style="color:var(--text-tertiary);font-weight:400;font-size:var(--text-xs)">v1.0</span></h1>
+    <p>QPS 峰值折线图（秒/分/时/日/周/月） · 调用量柱状图（时/日/周/月/年） · 均支持自定义时间范围传入</p>
+  </div>
+  <div class="doc-head-tools">
+    <span class="tag" id="tz-tag">时区 —</span>
+    <button class="btn btn--ghost" id="theme-btn" type="button">切到深色</button>
+  </div>
+</header>
+
+<main class="doc-wrap">
+
+  <!-- ============================================================ 01 QPS -->
+  <section class="doc-section" id="sec-qps">
+    <div class="doc-section-head">
+      <span class="doc-idx">01</span>
+      <h2>QPS 峰值趋势（折线图）</h2>
+      <p>6 档维度 · 桶内峰值 · 峰值标记 + 告警阈值</p>
+    </div>
+
+    <div class="mc-panel" id="qps-panel">
+      <div class="mc-head">
+        <div>
+          <div class="mc-title">QPS 峰值趋势</div>
+          <div class="mc-sub js-sub" id="qps-sub">—</div>
+        </div>
+        <div class="mc-head-right">
+          <div class="seg js-dims" id="qps-dims" role="group" aria-label="QPS 时间维度"></div>
+        </div>
+      </div>
+
+      <div class="mc-controls">
+        <span class="mc-controls-label">时间范围</span>
+        <div class="seg js-presets" id="qps-presets" role="group" aria-label="QPS 快捷时间范围"></div>
+        <div class="mc-range js-range" id="qps-range" hidden>
+          <input class="input js-from" type="datetime-local" id="qps-from" aria-label="起始时间">
+          <span class="mc-range-arrow">→</span>
+          <input class="input js-to" type="datetime-local" id="qps-to" aria-label="结束时间">
+        </div>
+        <div class="mc-controls-tail">
+          <button class="btn btn--ghost js-reset" id="qps-reset" type="button">重置</button>
+          <button class="btn btn--primary js-apply" id="qps-apply" type="button" disabled>应用</button>
+        </div>
+      </div>
+
+      <div class="mc-req js-req" id="qps-req"></div>
+      <div class="mc-stats js-stats" id="qps-stats" aria-live="polite"></div>
+
+      <div class="js-body" id="qps-body"></div>
+
+      <div class="mc-foot">
+        <div class="mc-legend">
+          <span class="mc-legend-item"><i class="mc-swatch mc-swatch--line"></i>峰值 QPS</span>
+          <span class="mc-legend-item"><i class="mc-swatch mc-swatch--th"></i>告警阈值</span>
+        </div>
+        <span class="mc-scroll-hint">横向滚动 · 生产实现按 100 桶/批加载更早或更新数据</span>
+        <div class="mc-foot-tools">
+          <label class="mc-foot-field">告警阈值
+            <input class="input input--num js-threshold" id="qps-threshold" type="number" min="0" step="1" value="100" aria-label="告警阈值 QPS">
+            <span>QPS</span>
+          </label>
+          <button class="btn btn--ghost js-table-btn" id="qps-table-btn" type="button" aria-pressed="false">数据表</button>
+        </div>
+      </div>
+    </div>
+
+    <p class="doc-note" style="margin-top:12px">
+      折线只承担一件事：<strong>看出峰值的位置与量级</strong>。因此不做双序列、不做面积堆叠，
+      面积渐变仅用于把曲线锚定到基线上（品牌色 14% → 0），不当装饰用。
+      峰值点自动标记并贴标签；超过告警阈值时标记与色值一起转为 danger，<strong>不靠颜色单独传达</strong>（标签文本同时变化）。
+    </p>
+  </section>
+
+  <!-- ========================================================= 02 调用量 -->
+  <section class="doc-section" id="sec-calls">
+    <div class="doc-section-head">
+      <span class="doc-idx">02</span>
+      <h2>调用量（柱状 · 双栏）</h2>
+      <p>5 档维度 · 上栏总量 · 下栏失败率 · 可选周期对比</p>
+    </div>
+
+    <div class="mc-panel" id="calls-panel">
+      <div class="mc-head">
+        <div>
+          <div class="mc-title">调用量</div>
+          <div class="mc-sub js-sub" id="calls-sub">—</div>
+        </div>
+        <div class="mc-head-right">
+          <div class="seg js-dims" id="calls-dims" role="group" aria-label="调用量时间维度"></div>
+        </div>
+      </div>
+
+      <div class="mc-controls">
+        <span class="mc-controls-label">时间范围</span>
+        <div class="seg js-presets" id="calls-presets" role="group" aria-label="调用量快捷时间范围"></div>
+        <div class="mc-range js-range" id="calls-range" hidden>
+          <input class="input js-from" type="datetime-local" id="calls-from" aria-label="起始时间">
+          <span class="mc-range-arrow">→</span>
+          <input class="input js-to" type="datetime-local" id="calls-to" aria-label="结束时间">
+        </div>
+        <div class="mc-controls-tail">
+          <button class="btn btn--ghost js-compare" id="calls-compare" type="button" aria-pressed="false">对比上一周期</button>
+          <button class="btn btn--ghost js-reset" id="calls-reset" type="button">重置</button>
+          <button class="btn btn--primary js-apply" id="calls-apply" type="button" disabled>应用</button>
+        </div>
+      </div>
+
+      <div class="mc-req js-req" id="calls-req"></div>
+      <div class="mc-stats js-stats" id="calls-stats" aria-live="polite"></div>
+
+      <div class="js-body" id="calls-body"></div>
+
+      <div class="mc-foot">
+        <div class="mc-legend">
+          <span class="mc-legend-item"><i class="mc-swatch"></i>调用量</span>
+          <span class="mc-legend-item"><i class="mc-swatch mc-swatch--failbar"></i>失败率（下栏）</span>
+          <span class="mc-legend-item"><i class="mc-swatch mc-swatch--fail"></i>超阈值</span>
+          <span class="mc-legend-item js-ghost-legend" hidden><i class="mc-swatch mc-swatch--ghost"></i>上一周期</span>
+          <span class="mc-legend-item"><i class="mc-swatch mc-swatch--th"></i>失败率阈值</span>
+        </div>
+        <span class="mc-scroll-hint">上栏答「哪根柱有问题」，下栏答「问题多大」</span>
+        <div class="mc-foot-tools">
+          <label class="mc-foot-field">失败率阈值
+            <input class="input input--num js-fail-th" id="calls-fail-th" type="number" min="0" step="0.1" value="1" aria-label="失败率告警阈值（百分比）">
+            <span>%</span>
+          </label>
+          <button class="btn btn--ghost js-table-btn" id="calls-table-btn" type="button" aria-pressed="false">数据表</button>
+        </div>
+      </div>
+    </div>
+
+    <p class="doc-note" style="margin-top:12px">
+      <strong>为什么要拆两栏：</strong>堆叠柱里失败段的高度 = 柱高 × 失败率，200px 柱高下 2% 只有 4px、1% 不到 2px——
+      把唯一需要盯的信号画成了几乎不可见的红边。所以上栏的柱只表达总量，比例本身交给下栏：<strong>失败率有自己的量尺（%）</strong>，
+      不会被总量压扁，而且带时间位置，能直接看出「哪个时段炸的」。
+      <br>
+      <strong>顺带取消了柱上的失败段。</strong>原来的堆叠让每一根柱都带一点红（只要有失败就有），
+      而「每根柱都是红的」等于红色不再传达信息——这是典型的颜色通胀。改为<strong>柱顶 4px 柱帽</strong>：
+      只有真的越过阈值的桶才有 danger。柱帽与下栏的红条在同一列上下呼应，视线不用跨栏找位置。
+      下栏常态用中性色，越线的那一根才转 danger，柱帽与条带在同一列上同时变色，一眼定位。
+      <br>
+      「对比上一周期」是可选开关，开启后在请求里加 <code>compare=previous</code>，上期数据以虚线轮廓柱叠在同一列、两侧各露 4px，
+      所以「比上期多还是少」不依赖遮挡关系就能读出来。
+    </p>
+  </section>
+
+  <!-- ============================================================ 03 规格 -->
+  <section class="doc-section" id="sec-spec">
+    <div class="doc-section-head">
+      <span class="doc-idx">03</span>
+      <h2>结构解剖与交付规格</h2>
+      <p>尺寸 / 令牌 / 接口契约 / 交互 / 无障碍</p>
+    </div>
+
+    <div class="anatomy" style="margin-bottom:20px">
+      <svg viewBox="0 0 1000 384" style="width:100%;height:auto" role="img" aria-label="指标面板结构线框图，图中编号 1 至 12 与下方说明一一对应">
+        <!-- 面板 -->
+        <rect x="24" y="16" width="952" height="352" rx="6" fill="var(--surface-default)" stroke="var(--border-subtle)"></rect>
+
+        <!-- 1 面板头 -->
+        <rect x="80" y="28" width="130" height="10" rx="2" fill="var(--text-tertiary)" opacity="0.55"></rect>
+        <rect x="80" y="44" width="96" height="7" rx="2" fill="var(--border-default)"></rect>
+        <rect x="828" y="26" width="134" height="24" rx="4" fill="var(--surface-sunken)" stroke="var(--border-subtle)"></rect>
+        <rect x="834" y="31" width="40" height="14" rx="3" fill="var(--surface-default)" stroke="var(--border-default)"></rect>
+
+        <!-- 2 控制条 -->
+        <line x1="40" y1="74" x2="960" y2="74" stroke="var(--border-hairline)"></line>
+        <rect x="80" y="84" width="36" height="8" rx="2" fill="var(--border-default)"></rect>
+        <rect x="126" y="78" width="142" height="22" rx="4" fill="var(--surface-sunken)" stroke="var(--border-subtle)"></rect>
+        <rect x="130" y="82" width="44" height="14" rx="3" fill="var(--surface-default)" stroke="var(--border-default)"></rect>
+        <rect x="280" y="78" width="116" height="22" rx="4" fill="var(--surface-default)" stroke="var(--border-field)"></rect>
+        <rect x="406" y="78" width="116" height="22" rx="4" fill="var(--surface-default)" stroke="var(--border-field)"></rect>
+        <rect x="872" y="78" width="72" height="22" rx="4" fill="var(--control-primary-bg)"></rect>
+
+        <!-- 3 请求预览 -->
+        <rect x="80" y="116" width="864" height="18" rx="4" fill="var(--code-bg)"></rect>
+        <rect x="90" y="122" width="300" height="6" rx="2" fill="var(--forge-code-key)" opacity="0.9"></rect>
+        <rect x="396" y="122" width="230" height="6" rx="2" fill="var(--forge-code-string)"></rect>
+
+        <!-- 4 数据带 -->
+        <line x1="40" y1="146" x2="960" y2="146" stroke="var(--border-hairline)"></line>
+        <rect x="80" y="158" width="34" height="7" rx="2" fill="var(--border-default)"></rect>
+        <rect x="80" y="170" width="52" height="9" rx="2" fill="var(--text-primary)"></rect>
+        <rect x="264" y="158" width="34" height="7" rx="2" fill="var(--border-default)"></rect>
+        <rect x="264" y="170" width="44" height="9" rx="2" fill="var(--text-primary)"></rect>
+        <rect x="394" y="158" width="34" height="7" rx="2" fill="var(--border-default)"></rect>
+        <rect x="394" y="170" width="40" height="9" rx="2" fill="var(--text-primary)"></rect>
+        <line x1="250" y1="154" x2="250" y2="184" stroke="var(--border-hairline)"></line>
+        <line x1="380" y1="154" x2="380" y2="184" stroke="var(--border-hairline)"></line>
+        <line x1="40" y1="190" x2="960" y2="190" stroke="var(--border-hairline)"></line>
+
+        <!-- 5 Y 轴 / 6 绘图区 / 7 折线 / 8 峰值 / 9 阈值 -->
+        <g font-size="9" fill="var(--text-tertiary)" font-family="var(--font-mono)" text-anchor="end">
+          <text x="92" y="208">160</text>
+          <text x="92" y="242">80</text>
+          <text x="92" y="276">40</text>
+          <text x="92" y="309">0</text>
+        </g>
+        <rect x="100" y="204" width="852" height="102" fill="var(--surface-inset)" stroke="var(--border-hairline)"></rect>
+        <g stroke="var(--border-subtle)" stroke-dasharray="3 3">
+          <line x1="100" y1="242" x2="952" y2="242"></line>
+          <line x1="100" y1="276" x2="952" y2="276"></line>
+        </g>
+        <line x1="100" y1="306" x2="952" y2="306" stroke="var(--border-default)"></line>
+        <line x1="240" y1="198" x2="240" y2="274" stroke="var(--brand-border)" stroke-dasharray="2 2"></line>
+        <path d="M100,292 L164,284 L228,288 L292,266 L356,276 L420,252 L484,268 L548,246 L612,278 L676,266 L740,288 L804,272 L868,288 L952,282" fill="none" stroke="var(--brand)" stroke-width="1.6"></path>
+        <line x1="100" y1="250" x2="952" y2="250" stroke="var(--warning)" stroke-dasharray="4 3"></line>
+        <circle cx="548" cy="246" r="3.5" fill="var(--surface-default)" stroke="var(--brand)" stroke-width="1.6"></circle>
+        <rect x="514" y="222" width="68" height="16" rx="2" fill="var(--brand-subtle)" stroke="var(--brand-border)"></rect>
+        <text x="548" y="234" font-size="9" text-anchor="middle" fill="var(--brand-text)" font-family="var(--font-mono)">峰值 126.9</text>
+        <line x1="548" y1="238" x2="548" y2="246" stroke="var(--brand-border)" stroke-dasharray="2 2"></line>
+
+        <!-- 10 十字线 + tooltip 浮层 -->
+        <line x1="804" y1="204" x2="804" y2="306" stroke="var(--border-strong)" stroke-dasharray="3 3"></line>
+        <rect x="656" y="196" width="144" height="62" rx="4" fill="var(--surface-raised)" stroke="var(--border-default)"></rect>
+        <rect x="664" y="206" width="56" height="7" rx="2" fill="var(--border-default)"></rect>
+        <rect x="664" y="220" width="78" height="8" rx="2" fill="var(--text-primary)"></rect>
+        <rect x="664" y="234" width="66" height="8" rx="2" fill="var(--text-primary)"></rect>
+        <rect x="664" y="248" width="74" height="8" rx="2" fill="var(--text-primary)"></rect>
+        <line x1="728" y1="184" x2="728" y2="196" stroke="var(--brand-border)" stroke-dasharray="2 2"></line>
+
+        <!-- 11 X 轴 -->
+        <g font-size="9" fill="var(--text-tertiary)" font-family="var(--font-mono)">
+          <text x="100" y="324">10-14 00时</text>
+          <text x="384" y="324" text-anchor="middle">10-14 04时</text>
+          <text x="668" y="324" text-anchor="middle">10-14 08时</text>
+          <text x="952" y="324" text-anchor="end">10-14 12时</text>
+        </g>
+
+        <!-- 12 图例与工具 -->
+        <line x1="40" y1="338" x2="960" y2="338" stroke="var(--border-hairline)"></line>
+        <rect x="104" y="348" width="10" height="10" rx="2" fill="var(--brand)"></rect>
+        <rect x="122" y="349" width="34" height="8" rx="2" fill="var(--border-default)"></rect>
+        <line x1="176" y1="353" x2="190" y2="353" stroke="var(--warning)" stroke-dasharray="3 2" stroke-width="1.5"></line>
+        <rect x="198" y="349" width="34" height="8" rx="2" fill="var(--border-default)"></rect>
+        <rect x="880" y="346" width="64" height="14" rx="3" fill="var(--surface-default)" stroke="var(--border-default)"></rect>
+
+        <!-- 编号圆点 -->
+        <g fill="var(--brand-subtle)" stroke="var(--brand-border)">
+          <circle cx="58" cy="34" r="8"></circle>
+          <circle cx="58" cy="88" r="8"></circle>
+          <circle cx="58" cy="128" r="8"></circle>
+          <circle cx="58" cy="170" r="8"></circle>
+          <circle cx="58" cy="208" r="8"></circle>
+          <circle cx="620" cy="190" r="8"></circle>
+          <circle cx="240" cy="190" r="8"></circle>
+          <circle cx="614" cy="230" r="8"></circle>
+          <circle cx="930" cy="234" r="8"></circle>
+          <circle cx="728" cy="176" r="8"></circle>
+          <circle cx="76" cy="316" r="8"></circle>
+          <circle cx="58" cy="352" r="8"></circle>
+        </g>
+        <g fill="var(--brand-text)" font-size="9" font-family="var(--font-mono)" text-anchor="middle">
+          <text x="58" y="37">1</text>
+          <text x="58" y="91">2</text>
+          <text x="58" y="131">3</text>
+          <text x="58" y="173">4</text>
+          <text x="58" y="211">5</text>
+          <text x="620" y="193">6</text>
+          <text x="240" y="193">7</text>
+          <text x="614" y="233">8</text>
+          <text x="930" y="237">9</text>
+          <text x="728" y="179">10</text>
+          <text x="76" y="319">11</text>
+          <text x="58" y="355">12</text>
+        </g>
+      </svg>
+
+      <ol class="anatomy-legend">
+        <li><b>1</b><span><strong>面板头</strong>　标题 + 维度分段控件（秒/分/时/日/周/月），控件右置</span></li>
+        <li><b>2</b><span><strong>控制条</strong>　快捷范围 + 自定义起止（datetime-local）+ 应用/重置；<code>from &lt; to</code> 不成立时「应用」保持禁用</span></li>
+        <li><b>3</b><span><strong>请求参数预览</strong>　只读回显 <code>granularity / from / to / timeZone</code>，深底代码条，可横向滚动</span></li>
+        <li><b>4</b><span><strong>数据带</strong>　上下各一条 hairline、竖线分隔的横向数据条；不用统计卡片</span></li>
+        <li><b>5</b><span><strong>Y 轴</strong>　44px 定宽，4–5 档整数刻度，11px 等宽 tabular-nums；阈值以短刻度出现在轴侧</span></li>
+        <li><b>6</b><span><strong>绘图区</strong>　固定 200px 高；3 条虚线网格 + 1 条实线基线，网格永远弱于数据</span></li>
+        <li><b>7</b><span><strong>折线</strong>　1.6px 品牌钢蓝 + 极淡面积渐变（品牌色 14% → 0）；只有 1 个桶时不画线，只画点</span></li>
+        <li><b>8</b><span><strong>峰值标记</strong>　数据点圆环 + 上方标签；超过告警阈值时文案改为「超阈值」且色值转 danger</span></li>
+        <li><b>9</b><span><strong>阈值线</strong>　1px warning 虚线横贯绘图区；数值不在图内重复（控制条与轴侧刻度已有）</span></li>
+        <li><b>10</b><span><strong>悬停浮层</strong>　虚线十字线 + 数据点 + 浮层卡片（surface-raised + shadow-popover），指针在右半区时左翻</span></li>
+        <li><b>11</b><span><strong>X 轴</strong>　桶起始标签，整图抽样至多 9 个；首尾贴边对齐；与绘图区同步横向滚动</span></li>
+        <li><b>12</b><span><strong>图例与工具</strong>　图例左置，右侧为告警阈值输入与「数据表」替代视图开关</span></li>
+      </ol>
+    </div>
+
+    <div class="anatomy" style="margin:20px 0">
+      <svg viewBox="0 0 1000 306" style="width:100%;height:auto" role="img" aria-label="调用量图双栏结构线框图，编号 1 至 7 与下方说明一一对应">
+        <rect x="24" y="14" width="952" height="292" rx="6" fill="var(--surface-default)" stroke="var(--border-subtle)"></rect>
+        <line x1="100" y1="40" x2="964" y2="40" stroke="var(--border-subtle)" stroke-dasharray="3 3"></line><line x1="100" y1="80" x2="964" y2="80" stroke="var(--border-subtle)" stroke-dasharray="3 3"></line><line x1="100" y1="120" x2="964" y2="120" stroke="var(--border-subtle)" stroke-dasharray="3 3"></line><line x1="100" y1="160" x2="964" y2="160" stroke="var(--border-subtle)" stroke-dasharray="3 3"></line>
+        <line x1="100" y1="200" x2="964" y2="200" stroke="var(--border-default)"></line>
+        <text x="92" y="43" font-size="10" text-anchor="end" fill="var(--text-tertiary)" font-family="var(--font-mono)">160</text><text x="92" y="83" font-size="10" text-anchor="end" fill="var(--text-tertiary)" font-family="var(--font-mono)">120</text><text x="92" y="123" font-size="10" text-anchor="end" fill="var(--text-tertiary)" font-family="var(--font-mono)">80</text><text x="92" y="163" font-size="10" text-anchor="end" fill="var(--text-tertiary)" font-family="var(--font-mono)">40</text><text x="92" y="203" font-size="10" text-anchor="end" fill="var(--text-tertiary)" font-family="var(--font-mono)">0</text>
+        <rect x="112" y="80" width="34" height="120" rx="2" fill="var(--brand)"></rect><rect x="168" y="64" width="34" height="136" rx="2" fill="var(--brand)"></rect><rect x="224" y="92" width="34" height="108" rx="2" fill="var(--brand)"></rect><rect x="280" y="50" width="34" height="150" rx="2" fill="var(--brand)"></rect><rect x="336" y="74" width="34" height="126" rx="2" fill="var(--brand)"></rect><rect x="392" y="58" width="34" height="142" rx="2" fill="var(--brand)"></rect><rect x="448" y="104" width="34" height="96" rx="2" fill="var(--brand)"></rect><rect x="504" y="82" width="34" height="118" rx="2" fill="var(--brand)"></rect><rect x="560" y="40" width="34" height="160" rx="2" fill="var(--brand)"></rect><rect x="616" y="68" width="34" height="132" rx="2" fill="var(--brand)"></rect><rect x="672" y="96" width="34" height="104" rx="2" fill="var(--brand)"></rect><rect x="728" y="54" width="34" height="146" rx="2" fill="var(--brand)"></rect><rect x="784" y="78" width="34" height="122" rx="2" fill="var(--brand)"></rect><rect x="840" y="62" width="34" height="138" rx="2" fill="var(--brand)"></rect><rect x="220" y="82" width="42" height="118" rx="2" fill="none" stroke="var(--border-strong)" stroke-dasharray="3 3"></rect><rect x="560" y="40" width="34" height="4" rx="2" fill="var(--danger)"></rect><rect x="728" y="54" width="34" height="4" rx="2" fill="var(--danger)"></rect>
+        <line x1="100" y1="208" x2="964" y2="208" stroke="var(--border-hairline)"></line>
+        <line x1="100" y1="240.8" x2="964" y2="240.8" stroke="var(--warning)" stroke-dasharray="4 3"></line>
+        <rect x="125" y="252.32" width="8" height="7.7" rx="1" fill="var(--border-strong)"></rect><rect x="181" y="250.4" width="8" height="9.6" rx="1" fill="var(--border-strong)"></rect><rect x="237" y="254.24" width="8" height="5.8" rx="1" fill="var(--border-strong)"></rect><rect x="293" y="242.72" width="8" height="17.3" rx="1" fill="var(--border-strong)"></rect><rect x="349" y="252.32" width="8" height="7.7" rx="1" fill="var(--border-strong)"></rect><rect x="405" y="248.48" width="8" height="11.5" rx="1" fill="var(--border-strong)"></rect><rect x="461" y="254.24" width="8" height="5.8" rx="1" fill="var(--border-strong)"></rect><rect x="517" y="250.4" width="8" height="9.6" rx="1" fill="var(--border-strong)"></rect><rect x="573" y="217.76" width="8" height="42.2" rx="1" fill="var(--danger)"></rect><rect x="629" y="246.56" width="8" height="13.4" rx="1" fill="var(--border-strong)"></rect><rect x="685" y="252.32" width="8" height="7.7" rx="1" fill="var(--border-strong)"></rect><rect x="741" y="229.28" width="8" height="30.7" rx="1" fill="var(--danger)"></rect><rect x="797" y="250.4" width="8" height="9.6" rx="1" fill="var(--border-strong)"></rect><rect x="853" y="252.32" width="8" height="7.7" rx="1" fill="var(--border-strong)"></rect>
+        <line x1="100" y1="260" x2="964" y2="260" stroke="var(--border-default)"></line>
+        <text x="92" y="215" font-size="10" text-anchor="end" fill="var(--text-tertiary)" font-family="var(--font-mono)">2.5%</text>
+<text x="92" y="263" font-size="10" text-anchor="end" fill="var(--text-tertiary)" font-family="var(--font-mono)">0</text>
+        <line x1="577" y1="34" x2="577" y2="260" stroke="var(--border-strong)" stroke-dasharray="3 3"></line>
+        <rect x="591" y="48" width="146" height="76" rx="4" fill="var(--surface-raised)" stroke="var(--border-default)"></rect>
+        <rect x="601" y="58" width="60" height="7" rx="2" fill="var(--border-default)"></rect>
+        <rect x="601" y="72" width="92" height="8" rx="2" fill="var(--text-primary)"></rect>
+        <rect x="601" y="86" width="76" height="8" rx="2" fill="var(--text-primary)"></rect>
+        <rect x="601" y="100" width="104" height="8" rx="2" fill="var(--danger)"></rect>
+        <rect x="601" y="114" width="84" height="8" rx="2" fill="var(--text-primary)"></rect>
+        <text x="129" y="286" font-size="10" text-anchor="middle" fill="var(--text-tertiary)" font-family="var(--font-mono)">09-14</text><text x="241" y="286" font-size="10" text-anchor="middle" fill="var(--text-tertiary)" font-family="var(--font-mono)">09-18</text><text x="353" y="286" font-size="10" text-anchor="middle" fill="var(--text-tertiary)" font-family="var(--font-mono)">09-22</text><text x="465" y="286" font-size="10" text-anchor="middle" fill="var(--text-tertiary)" font-family="var(--font-mono)">09-26</text><text x="577" y="286" font-size="10" text-anchor="middle" fill="var(--text-tertiary)" font-family="var(--font-mono)">10-04</text><text x="689" y="286" font-size="10" text-anchor="middle" fill="var(--text-tertiary)" font-family="var(--font-mono)">10-08</text>
+        <circle cx="60" cy="64" r="9" fill="var(--brand-subtle)" stroke="var(--brand-border)"></circle><text x="60" y="67" font-size="9" text-anchor="middle" fill="var(--brand-text)" font-family="var(--font-mono)">1</text><circle cx="60" cy="240" r="9" fill="var(--brand-subtle)" stroke="var(--brand-border)"></circle><text x="60" y="243" font-size="9" text-anchor="middle" fill="var(--brand-text)" font-family="var(--font-mono)">2</text><circle cx="612" cy="46" r="9" fill="var(--brand-subtle)" stroke="var(--brand-border)"></circle><text x="612" y="49" font-size="9" text-anchor="middle" fill="var(--brand-text)" font-family="var(--font-mono)">3</text><circle cx="204" cy="98" r="9" fill="var(--brand-subtle)" stroke="var(--brand-border)"></circle><text x="204" y="101" font-size="9" text-anchor="middle" fill="var(--brand-text)" font-family="var(--font-mono)">4</text><circle cx="555" cy="110" r="9" fill="var(--brand-subtle)" stroke="var(--brand-border)"></circle><text x="555" y="113" font-size="9" text-anchor="middle" fill="var(--brand-text)" font-family="var(--font-mono)">5</text><circle cx="454" cy="244.8" r="9" fill="var(--brand-subtle)" stroke="var(--brand-border)"></circle><text x="454" y="247.8" font-size="9" text-anchor="middle" fill="var(--brand-text)" font-family="var(--font-mono)">6</text><circle cx="76" cy="286" r="9" fill="var(--brand-subtle)" stroke="var(--brand-border)"></circle><text x="76" y="289" font-size="9" text-anchor="middle" fill="var(--brand-text)" font-family="var(--font-mono)">7</text>
+      </svg>
+
+      <ol class="anatomy-legend">
+        <li><b>1</b><span><strong>主栏 160px</strong>　只表达总量：柱 = 调用量，纯品牌钢蓝。柱体不再按比例堆叠失败段</span></li>
+        <li><b>2</b><span><strong>副栏 48px</strong>　失败率，有自己的 % 量尺（0 → 上限），量尺台阶走 0.1/0.25/0.5/0.75/1/1.5/2/2.5/3/4/5…</span></li>
+        <li><b>3</b><span><strong>柱帽 4px</strong>　只有该桶失败率越阈值才出现 danger 柱帽，柱体其余部分不着色（避免「每根柱都带点红」的颜色通胀）</span></li>
+        <li><b>4</b><span><strong>对比轮廓柱</strong>　比当前柱宽 8px、两侧各露 4px 的 1px 虚线框；增减不依赖遮挡关系就能读出</span></li>
+        <li><b>5</b><span><strong>共享游标与浮层</strong>　一条虚线贯穿两栏；命中区是包住两栏的容器，所以主栏与副栏命中同一列，浮层一次给全 6 项指标</span></li>
+        <li><b>6</b><span><strong>失败率阈值线</strong>　1px warning 虚线；数值在控制条旁的输入框与轴侧短刻度处，不在图内重复</span></li>
+        <li><b>7</b><span><strong>共享 X 轴</strong>　整图只出现一次，位于副栏下方；采样按标签实际像素宽度计算，保证相邻标签不重叠，最多 9 个</span></li>
+      </ol>
+    </div>
+
+    <div class="doc-grid" style="margin-bottom:20px">
+      <div>
+        <table class="spec-table">
+          <caption class="doc-note" style="text-align:left;padding-bottom:8px">维度 → 桶宽 → 标签格式 → 桶数上限 → 列宽</caption>
+          <thead>
+            <tr><th>图</th><th>维度</th><th>默认桶宽</th><th>X 标签</th><th class="num">桶数上限</th><th class="num">列宽</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>QPS</td><td>秒</td><td>1 秒</td><td><code>HH:MM:SS</code></td><td class="num">120</td><td class="num">11 px</td></tr>
+            <tr><td>QPS</td><td>分</td><td>1 分钟</td><td><code>MM-DD HH:MM</code></td><td class="num">120</td><td class="num">11 px</td></tr>
+            <tr><td>QPS</td><td>时</td><td>1 小时</td><td><code>MM-DD HH时</code></td><td class="num">168</td><td class="num">12 px</td></tr>
+            <tr><td>QPS</td><td>日</td><td>1 天</td><td><code>MM-DD</code></td><td class="num">120</td><td class="num">13 px</td></tr>
+            <tr><td>QPS</td><td>周</td><td>1 周</td><td><code>MM-DD</code></td><td class="num">60</td><td class="num">20 px</td></tr>
+            <tr><td>QPS</td><td>月</td><td>1 月</td><td><code>YYYY-MM</code></td><td class="num">48</td><td class="num">28 px</td></tr>
+            <tr><td>调用量</td><td>时</td><td>1 小时</td><td><code>MM-DD HH时</code></td><td class="num">72</td><td class="num">16 px</td></tr>
+            <tr><td>调用量</td><td>日</td><td>1 天</td><td><code>MM-DD</code></td><td class="num">90</td><td class="num">14 px</td></tr>
+            <tr><td>调用量</td><td>周</td><td>1 周</td><td><code>MM-DD</code></td><td class="num">60</td><td class="num">20 px</td></tr>
+            <tr><td>调用量</td><td>月</td><td>1 月</td><td><code>YYYY-MM</code></td><td class="num">48</td><td class="num">28 px</td></tr>
+            <tr><td>调用量</td><td>年</td><td>1 年</td><td><code>YYYY</code></td><td class="num">24</td><td class="num">40 px</td></tr>
+          </tbody>
+        </table>
+        <p class="doc-note" style="margin-top:10px">
+          桶宽 = <code>max(该维度最小单位, ceil(跨度 / 桶数上限 / 最小单位) × 最小单位)</code>；
+          实际桶数 = <code>floor(跨度 / 桶宽)</code>，右端对齐到 <code>to</code>，向左铺满。这样自定义任意跨度都不会拉出上千个桶。
+          <br>
+          X 标签采样<b>按标签的实际像素宽度算</b>，不按列数算：<code>step = max(ceil(标签宽×1.1 / 列宽), ceil(桶数 / 9))</code>。
+          否则列宽 16px 而「10-13 12时」宽 58px 时，相邻标签会直接压在一起。末位标签只在放得下时才补。
+        </p>
+      </div>
+
+      <div>
+        <table class="spec-table">
+          <caption class="doc-note" style="text-align:left;padding-bottom:8px">部位 → 令牌（全部取自 tokens.css 语义层）</caption>
+          <thead><tr><th>部位</th><th>取值</th></tr></thead>
+          <tbody>
+            <tr><td>面板</td><td><code>--surface-default</code> + <code>--border-subtle</code> + <code>--radius-lg</code>，无阴影</td></tr>
+            <tr><td>面板内边距</td><td><code>16px 20px 12px</code>（--space-6 / --space-8）</td></tr>
+            <tr><td>分段控件</td><td>轨道 <code>--surface-sunken</code>；选中 <code>--surface-default</code> + <code>--border-default</code></td></tr>
+            <tr><td>时间输入</td><td><code>.input</code> 28px，边框 <code>--border-field</code>（3.36:1），聚焦 <code>--focus-ring</code></td></tr>
+            <tr><td>数据序列</td><td><code>--brand</code>（钢蓝）· 折线 1.6px · 柱体实底</td></tr>
+            <tr><td>调用量柱</td><td><code>--brand</code> 实底，柱宽 <code>min(列宽-5, 34)px</code>；不做失败段堆叠</td></tr>
+            <tr><td>柱帽（超阈值）</td><td><code>--danger</code> 4px，仅出现在失败率越阈值的桶</td></tr>
+            <tr><td>副栏（失败率）</td><td>高 48px；条宽 ≤8px；常态 <code>--border-strong</code>，超阈值转 <code>--danger</code></td></tr>
+            <tr><td>副栏量尺</td><td><code>nice(max(最大失败率×1.15, 阈值×1.35, 0.5))</code>，台阶 0.1/0.25/0.5/0.75/1/1.5/2/2.5/3/4/5…</td></tr>
+            <tr><td>对比轮廓柱</td><td>1px dashed <code>--border-strong</code>，宽 = 柱宽 + 8px（两侧各露 4px）</td></tr>
+            <tr><td>共享游标</td><td><code>--border-strong</code> 1px dashed，纵向贯穿主栏 + 副栏</td></tr>
+            <tr><td>网格线</td><td><code>--border-subtle</code> 1px dashed；基线 <code>--border-default</code> 实线</td></tr>
+            <tr><td>Y / X 轴文字</td><td>11px mono · <code>--text-tertiary</code>（5.86:1）· tabular-nums</td></tr>
+            <tr><td>十字线</td><td><code>--border-strong</code> 1px dashed</td></tr>
+            <tr><td>tooltip</td><td><code>--surface-raised</code> + <code>--border-default</code> + <code>--shadow-popover</code></td></tr>
+            <tr><td>阈值线</td><td><code>--warning</code> 1px dashed；轴侧 7×2px 短刻度，数值在控制条</td></tr>
+            <tr><td>骨架屏</td><td><code>--surface-sunken</code> + 1.6s 透明度脉冲</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="doc-grid">
+      <div>
+        <h3 style="font-size:var(--text-md);margin-bottom:10px">接口契约（自定义时间如何传入）</h3>
+        <ul class="spec-list">
+          <li><code>granularity</code>：<code>second | minute | hour | day | week | month | year</code>，由维度分段控件直传。</li>
+          <li><code>from</code> / <code>to</code>：<strong>ISO 8601 UTC 字符串</strong>（<code>toISOString()</code>）。界面上的 datetime-local 是本地时间，提交前转换，避免服务端按不同时区切桶。</li>
+          <li><code>timeZone</code>：<code>Intl.DateTimeFormat().resolvedOptions().timeZone</code>，服务端据此把桶边界对齐到用户本地日历（例如「按日」应对齐到本地 00:00，而不是 UTC 00:00）。</li>
+          <li>两图共用同一套参数骨架，端点分别为 <code>/api/official-call-logs/qps-peak-trend</code> 与 <code>/api/official-call-logs/trend</code>。</li>
+          <li><code>compare=previous</code>（可选）：调用量图专用。服务端返回<b>等长的上一个周期</b>桶，并把 <code>buckets[i].prev</code> 一并给出；缺省即不返回，前端不画轮廓柱。</li>
+          <li>响应统一为 <code>{ buckets: [{ start, … }] }</code>：折线消费 <code>peak</code>；柱状消费 <code>total / failures / avgMs</code>（+ 可选的 <code>prev</code>）。</li>
+          <li>校验：<code>from &lt; to</code>、跨度 ≤ 该维度上限（否则 400 并给出「请缩短时间范围或调大维度」）。</li>
+        </ul>
+      </div>
+      <div>
+        <h3 style="font-size:var(--text-md);margin-bottom:10px">交互与无障碍规格</h3>
+        <ul class="spec-list">
+          <li><strong>两栏分工</strong>：主栏回答「哪根柱有问题」（柱帽 + 高度），副栏回答「问题多大」（有自己的 % 量尺）。两栏之间只用一条 hairline 分隔，不加第二个时间轴。</li>
+          <li><strong>悬停</strong>：命中区是包住两栏的容器，所以指针落在哪一栏都命中同一列；横向命中最接近的桶（按列宽取整，不做像素级判定）。显示贯穿两栏的虚线游标 + 浮层卡片，指针在右半区时浮层左翻。</li>
+          <li><strong>柱帽与副栏的关系</strong>：同一列上「柱顶 4px 柱帽」与「副栏红条」同时出现，一次悬停即可确认是哪一列、以及幅度。柱体本身不着任何失败色。</li>
+          <li><strong>量尺诚实性</strong>：副栏上限由「最大失败率 ×1.15 与阈值 ×1.35 取大」上台阶，所以单根尖峰会压低常态桶的可见高度——这是刻意的，尖峰本身就是要看的东西；工具浮层与数据表始终给出真实百分比。</li>
+          <li><strong>对比开关</strong>：<code>aria-pressed</code> 切换，开启后请求加 <code>compare=previous</code>；它是视图选项，切换维度或时间范围时保留，不重置。</li>
+          <li><strong>键盘</strong>：维度与快捷范围用 <code>role="group"</code> + <code>aria-pressed</code>，左右方向键在组内移动（漫游 tabindex）。时间输入与阈值输入原生可聚焦。</li>
+          <li><strong>数据表替代</strong>：每个图表提供「数据表」开关，把同一批桶输出为语义化 <code>&lt;table&gt;</code>（含 <code>caption</code>，对比开启时多一列「上一周期」，超阈值行标红）。</li>
+          <li><strong>图形</strong>：SVG 标 <code>aria-hidden</code>（信息已由数据表与数据带承载），容器保留文字摘要，不在 SVG 里堆 title。</li>
+          <li><strong>状态不靠颜色单独传达</strong>：超阈值与否除颜色外还有柱帽这一<b>形状</b>差异，浮层文案同时写「超阈值」；失败数同时以数字呈现。</li>
+          <li><strong>动效</strong>：只保留柱高 0.3s 过渡与骨架脉冲，全局受 <code>prefers-reduced-motion</code> 压制。</li>
+          <li><strong>滚动</strong>：绘图区横向滚动，触达左右边界时按批加载；加载中在对应边缘显示批次提示。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ 04 状态 -->
+  <section class="doc-section" id="sec-states">
+    <div class="doc-section-head">
+      <span class="doc-idx">04</span>
+      <h2>四种状态</h2>
+      <p>加载 / 空 / 错误 / 单点</p>
+    </div>
+
+    <div class="doc-grid">
+      <div class="mc-panel">
+        <div class="mc-title" style="font-size:var(--text-md)">加载中</div>
+        <div class="mc-sub">骨架屏按桶列宽铺开，不显示转圈</div>
+        <div class="mc-skeleton" id="sk" style="margin-top:16px"></div>
+        <div class="mc-state-desc" style="text-align:center">正在加载 QPS 峰值趋势…</div>
+      </div>
+
+      <div class="mc-panel">
+        <div class="mc-title" style="font-size:var(--text-md)">无数据</div>
+        <div class="mc-sub">区间内该接口没有任何调用</div>
+        <div class="mc-state">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M3 20h18M5 20V10m5 10V6m5 14v-7m5 7V9" stroke="var(--border-strong)" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>
+          <div class="mc-state-title">该时间段暂无调用</div>
+          <div class="mc-state-desc">试试放宽时间范围，或把维度调大（如 秒 → 时）</div>
+        </div>
+      </div>
+
+      <div class="mc-panel">
+        <div class="mc-title" style="font-size:var(--text-md)">加载失败</div>
+        <div class="mc-sub">保留上一次成功结果，失败只覆盖图表区</div>
+        <div class="mc-state is-error">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" stroke="var(--danger)" stroke-width="1.4"/>
+            <path d="M12 7.5v5.5M12 16.2v.6" stroke="var(--danger)" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+          <div class="mc-state-title">获取 QPS 峰值趋势失败</div>
+          <div class="mc-state-desc">网关超时（504）· 数据带仍显示上次结果，便于对照</div>
+          <button class="btn btn--ghost" type="button" style="margin-top:6px">重试</button>
+        </div>
+      </div>
+
+      <div class="mc-panel">
+        <div class="mc-title" style="font-size:var(--text-md)">只有一个桶</div>
+        <div class="mc-sub">跨度正好等于桶宽时</div>
+        <div class="mc-chart" style="margin-top:16px">
+          <div class="mc-yaxis" style="height:120px"><span>120</span><span>80</span><span>40</span><span>0</span></div>
+          <div class="mc-scroll">
+            <div class="mc-inner" style="width:100%">
+              <div class="mc-plot" style="height:120px">
+                <div class="mc-grid" style="bottom:100%"></div>
+                <div class="mc-grid" style="bottom:66.6%"></div>
+                <div class="mc-grid" style="bottom:33.3%"></div>
+                <div class="mc-grid is-base" style="bottom:0"></div>
+                <div style="position:absolute;left:50%;top:31.7%;width:9px;height:9px;transform:translate(-50%,-50%);border:1.6px solid var(--brand);border-radius:var(--radius-full);background:var(--surface-default)"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="doc-note" style="margin-top:10px">
+          不画「单点连线」（会渲染成一条零长线段或整屏空白）。改为画一个数据点 + 数据带给出确切数值，并在 hint 中提示「当前跨度仅 1 个桶」。
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <footer class="doc-note" style="border-top:1px solid var(--border-subtle);padding-top:16px">
+    消费 <code>tokens.css</code> 语义层，未修改 <code>src/</code> 下任何文件。
+    现有实现 <code>src/app/official-api/[id]/QpsChart.tsx</code> 与 <code>CallTrendChart.tsx</code> 用的是旧 <code>--color-*</code> 令牌与内联样式，
+    可参照本页样式逐项替换（映射见 DESIGN-SYSTEM.md §4.1）。
+  </footer>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ------------------------------------------------------------------ 工具 */
+  var MIN = 60000, HOUR = 3600000, DAY = 86400000, WEEK = 604800000, MONTH = 2592000000, YEAR = 31536000000;
+  var TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function lcg(seed) {
+    var s = (seed >>> 0) || 1;
+    return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  }
+  function hash(str) {
+    var h = 2166136261;
+    for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  function fmtInt(n) { return Math.round(n).toLocaleString('en-US'); }
+  function fmtCN(n) {
+    n = Math.round(n);
+    if (n >= 1e8) return (n / 1e8).toFixed(2) + '亿';
+    if (n >= 1e4) return (n / 1e4).toFixed(1) + '万';
+    return n.toLocaleString('en-US');
+  }
+  function fmtQps(n) {
+    if (n >= 10000) return (n / 1000).toFixed(1) + 'k';
+    if (n >= 1000) return (n / 1000).toFixed(1) + 'k';
+    return Number.isInteger(n) ? String(n) : n.toFixed(1);
+  }
+  /** 跨度人类可读化：优先大单位，且必须整除（避免把 90 天写成 3 个月） */
+  function fmtDuration(ms) {
+    var units = [[YEAR, '年'], [WEEK, '周'], [DAY, '天'], [HOUR, '小时'], [MIN, '分钟'], [1000, '秒']];
+    for (var i = 0; i < units.length; i++) {
+      var u = units[i][0];
+      if (ms >= u && ms % u === 0) return Math.round(ms / u) + ' ' + units[i][1];
+    }
+    return Math.round(ms / 1000) + ' 秒';
+  }
+  /** 桶宽文案：日历性单位（周/月/年）按维度回正，不靠 30 天近似 */
+  function fmtBucket(ms, dim) {
+    if (dim === 'year' && ms === YEAR) return '1 年';
+    if (dim === 'month' && ms === MONTH) return '1 月';
+    if (dim === 'week' && ms === WEEK) return '1 周';
+    return fmtDuration(ms);
+  }
+  var LABEL = {
+    second: function (d) { return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); },
+    minute: function (d) { return pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); },
+    hour: function (d) { return pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + '时'; },
+    day: function (d) { return pad(d.getMonth() + 1) + '-' + pad(d.getDate()); },
+    week: function (d) { return pad(d.getMonth() + 1) + '-' + pad(d.getDate()); },
+    month: function (d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1); },
+    year: function (d) { return String(d.getFullYear()); }
+  };
+  function toLocalInput(ms) {
+    var d = new Date(ms);
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+  function ticksFor(max) {
+    if (!(max > 0)) return [4, 3, 2, 1, 0];
+    var raw = max / 4;
+    var mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    var n = raw / mag;
+    var step = (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * mag;
+    var top = Math.ceil(max / step) * step;
+    var out = [];
+    for (var v = top; v >= -step / 1000; v -= step) out.push(Math.round(v * 1000) / 1000);
+    return out;
+  }
+  function tickText(v, step) { return step < 1 ? v.toFixed(1) : fmtQps(v); }
+  /** 各维度 X 标签的估算像素宽度：采样必须按"文字宽度"算，不能按列数算，
+      否则列宽 16px 而标签宽 58px 时，相邻标签会直接压在一起。 */
+  var LABEL_W = { second: 46, minute: 58, hour: 58, day: 34, week: 34, month: 48, year: 30 };
+  function labelSampler(dim, px, n) {
+    var need = Math.ceil((LABEL_W[dim] * 1.1) / px);          // 不重叠所需的最小间隔列数
+    var step = Math.max(need, Math.ceil(n / 9));               // 同时不超过 9 个，保持疏朗
+    var gap = (n - 1) % step;
+    var showLast = gap !== 0 && gap * px >= LABEL_W[dim] * 1.1; // 末点只在放得下时才补
+    return function (i) { return i % step === 0 || (showLast && i === n - 1); };
+  }
+  /** 中文量级刻度：避免出现「2.0万 / 8.0k」这种两套单位混排 */
+  function tickCN(v) {
+    if (v >= 1e8) return (v / 1e8).toFixed(v % 1e8 === 0 ? 0 : 1) + '亿';
+    if (v >= 1e4) return (v / 1e4).toFixed(v % 1e4 === 0 ? 0 : 1) + '万';
+    return fmtInt(v);
+  }
+  /** 失败率量尺：走细一档的百分比台阶，避免 3.4% 被抬到 5% 浪费一半高度 */
+  function nicePercent(v) {
+    var steps = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 4, 5, 7.5, 10, 15, 20, 50, 100];
+    for (var i = 0; i < steps.length; i++) if (steps[i] >= v) return steps[i];
+    return 100;
+  }
+  function el(tag, cls, html) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (html != null) node.innerHTML = html;
+    return node;
+  }
+
+  /* --------------------------------------------------------------- 数据生成 */
+  // 峰值 QPS：与"业务基线 + 日内周期 + 噪声 + 突发尖峰"叠加，粗粒度桶会抹平尖峰
+  var QPS_BASE = { second: 46, minute: 43, hour: 39, day: 41, week: 43, month: 45 };
+  var QPS_CYCLE = { second: 60, minute: 60, hour: 24, day: 7, week: 5, month: 12 };
+  var QPS_NOISE = { second: 0.18, minute: 0.15, hour: 0.14, day: 0.10, week: 0.08, month: 0.06 };
+  function genQps(dim, n, seed) {
+    var r = lcg(seed), base = QPS_BASE[dim], cl = QPS_CYCLE[dim], na = QPS_NOISE[dim], out = [];
+    for (var i = 0; i < n; i++) {
+      var cyc = Math.sin((i / cl) * Math.PI * 2) * 0.30;
+      var noise = (r() - 0.5) * 2 * na;
+      var spike = r() < 0.05 ? 0.5 + r() * 1.1 : 0;
+      var drift = 1 + (i / Math.max(n - 1, 1) - 0.5) * 0.18;
+      out.push(Math.max(1, Math.round(base * (1 + cyc + noise + spike) * drift * 10) / 10));
+    }
+    return out;
+  }
+  // 调用量：total 按粒度基线；失败率常态 0.15%~0.65%，约 8% 的桶出现 0.75%~3.3% 的突发
+  var CALL_BASE = { hour: 4800, day: 96000, week: 640000, month: 2700000, year: 32000000 };
+  function genCalls(dim, n, seed) {
+    var r = lcg(seed), base = CALL_BASE[dim], out = [];
+    for (var i = 0; i < n; i++) {
+      var cyc = 1 + Math.sin((i / 24) * Math.PI * 2) * 0.22 + Math.sin((i / 7) * Math.PI * 2) * 0.10;
+      var noise = 1 + (r() - 0.5) * 0.24;
+      var total = Math.max(1, Math.round(base * cyc * noise));
+      var rate = 0.0015 + r() * 0.005 + (r() < 0.08 ? 0.006 + r() * 0.02 : 0);
+      var failures = Math.min(total, Math.round(total * rate));
+      out.push({ total: total, failures: failures, avgMs: Math.round(38 + r() * 210) });
+    }
+    return out;
+  }
+
+  /* ------------------------------------------------------------- 控制器实现 */
+  function createChart(cfg) {
+    var root = document.getElementById(cfg.root);
+    var state = {
+      dim: cfg.dims[0].key,
+      preset: cfg.dims[0].preset,     // 当前快捷范围（ms），null = 自定义
+      to: Date.now(),
+      from: Date.now() - cfg.dims[0].preset,
+      hidden: false,
+      threshold: 100,                 // QPS 告警阈值
+      failThreshold: 1,               // 失败率告警阈值（%）
+      compare: false                  // 与上一周期对比（视图选项，不随时间范围重置）
+    };
+
+    function dimDef() {
+      for (var i = 0; i < cfg.dims.length; i++) if (cfg.dims[i].key === state.dim) return cfg.dims[i];
+      return cfg.dims[0];
+    }
+
+    /** 由跨度推导桶宽与桶数（右端对齐到 to，向左铺满） */
+    function layout() {
+      var d = dimDef();
+      var span = Math.max(state.from ? state.to - state.from : d.preset, d.unit);
+      var raw = Math.ceil(span / d.cap / d.unit) * d.unit;
+      var bucketMs = Math.max(d.unit, raw);
+      var n = Math.max(1, Math.min(d.cap, Math.floor(span / bucketMs)));
+      return { d: d, bucketMs: bucketMs, n: n, span: n * bucketMs, px: d.px };
+    }
+
+    function model() {
+      var L = layout();
+      // 快捷范围：把右端对齐到维度单位（「按小时」就从整点开始切桶）；
+      // 自定义范围：用户给的 to 原样尊重，不做二次对齐。
+      var to = state.preset === null ? state.to : Math.floor(state.to / L.d.unit) * L.d.unit;
+      var from = to - L.span;
+      var seed = hash(cfg.kind + '|' + state.dim + '|' + from + '|' + L.bucketMs);
+      var values = cfg.kind === 'qps' ? genQps(state.dim, L.n, seed) : genCalls(state.dim, L.n, seed);
+      // 上一周期：同一个窗口长度往前平移一个 span，独立取值（是另一个真实周期，不是当前值的缩放）
+      var prevValues = null;
+      if (cfg.kind === 'calls' && state.compare) {
+        prevValues = genCalls(state.dim, L.n, hash('prev|' + state.dim + '|' + (from - L.span) + '|' + L.bucketMs));
+      }
+      var buckets = [];
+      for (var i = 0; i < L.n; i++) {
+        var start = from + i * L.bucketMs;
+        var v = values[i];
+        buckets.push(cfg.kind === 'qps'
+          ? { start: start, peak: v }
+          : {
+            start: start, total: v.total, failures: v.failures, avgMs: v.avgMs,
+            prev: prevValues ? prevValues[i].total : null
+          });
+      }
+      return { L: L, buckets: buckets, from: from, to: to, preview: prevValues != null };
+    }
+
+    /* ------------------------------------------------------------ chrome */
+    function renderDims() {
+      var host = root.querySelector('.js-dims');
+      host.innerHTML = '';
+      cfg.dims.forEach(function (d, i) {
+        var b = el('button', 'seg-btn' + (d.key === state.dim ? ' is-active' : ''));
+        b.type = 'button';
+        b.textContent = d.label;
+        b.setAttribute('aria-pressed', String(d.key === state.dim));
+        b.tabIndex = d.key === state.dim ? 0 : -1;
+        b.dataset.index = String(i);
+        b.addEventListener('click', function () { switchDim(d.key); });
+        b.addEventListener('keydown', onSegKey);
+        host.appendChild(b);
+      });
+      host.dataset.count = String(cfg.dims.length);
+    }
+
+    function renderPresets() {
+      var host = root.querySelector('.js-presets');
+      host.innerHTML = '';
+      var items = cfg.presets.concat([{ label: '自定义', ms: null }]);
+      items.forEach(function (p, i) {
+        var active = p.ms === null ? state.preset === null : state.preset === p.ms;
+        var b = el('button', 'seg-btn' + (active ? ' is-active' : ''));
+        b.type = 'button';
+        b.textContent = p.label;
+        b.setAttribute('aria-pressed', String(active));
+        b.tabIndex = active ? 0 : -1;
+        b.dataset.index = String(i);
+        b.addEventListener('click', function () {
+          if (p.ms === null) {
+            state.preset = null;
+            state.from = state.to - dimDef().preset;
+            var r = root.querySelector('.js-range');
+            r.hidden = false;
+            root.querySelector('.js-from').value = toLocalInput(state.from);
+            root.querySelector('.js-to').value = toLocalInput(state.to);
+            root.querySelector('.js-apply').disabled = true;
+            rerender();
+          } else {
+            state.preset = p.ms;
+            state.to = Date.now();
+            state.from = state.to - p.ms;
+            root.querySelector('.js-range').hidden = true;
+            root.querySelector('.js-apply').disabled = true;
+            rerender();
+          }
+        });
+        b.addEventListener('keydown', onSegKey);
+        host.appendChild(b);
+      });
+      host.dataset.count = String(items.length);
+    }
+
+    function onSegKey(e) {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      var host = e.currentTarget.parentElement;
+      var n = Number(host.dataset.count);
+      var idx = Number(e.currentTarget.dataset.index);
+      var next = (idx + (e.key === 'ArrowRight' ? 1 : -1) + n) % n;
+      e.preventDefault();
+      host.children[next].focus();
+      host.children[next].click();
+    }
+
+    function switchDim(key) {
+      if (key === state.dim) return;
+      state.dim = key;
+      var d = dimDef();
+      state.preset = d.preset;
+      state.to = Date.now();
+      state.from = state.to - d.preset;
+      root.querySelector('.js-range').hidden = true;
+      root.querySelector('.js-apply').disabled = true;
+      state.hidden = false;
+      root.querySelector('.js-table-btn').setAttribute('aria-pressed', 'false');
+      renderDims();
+      renderPresets();
+      rerender();
+    }
+
+    /* -------------------------------------------------------------- 渲染 */
+    var tips = {};
+
+    function statCell(label, value, unit, danger) {
+      return '<div class="mc-stat"><span class="mc-stat-label">' + label + '</span>' +
+        '<span class="mc-stat-value' + (danger ? ' is-danger' : '') + '">' + value +
+        (unit ? '<span class="mc-stat-unit">' + unit + '</span>' : '') + '</span></div>';
+    }
+
+    function renderStats(m) {
+      var host = root.querySelector('.js-stats');
+      var L = m.L, d = L.d, bs = m.buckets;
+      if (cfg.kind === 'qps') {
+        var peak = 0, sum = 0;
+        bs.forEach(function (b) { peak = Math.max(peak, b.peak); sum += b.peak; });
+        var avg = sum / Math.max(bs.length, 1);
+        var sorted = bs.map(function (b) { return b.peak; }).sort(function (a, b) { return a - b; });
+        var p95 = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : 0;
+        host.innerHTML =
+          statCell('区间峰值 QPS', fmtQps(peak), '', peak > state.threshold) +
+          statCell('平均 QPS', avg.toFixed(1), '') +
+          statCell('P95 QPS', p95.toFixed(1), '') +
+          statCell('桶数', fmtInt(bs.length), '桶') +
+          statCell('时间跨度', fmtDuration(L.span), '');
+      } else {
+        var total = 0, fail = 0, peakBucket = 0, prevTotal = 0;
+        bs.forEach(function (b) {
+          total += b.total; fail += b.failures; peakBucket = Math.max(peakBucket, b.total);
+          if (b.prev != null) prevTotal += b.prev;
+        });
+        var rate = total ? (fail / total * 100) : 0;
+        var over = bs.filter(function (b) { return b.total > 0 && (b.failures / b.total * 100) >= state.failThreshold; }).length;
+        var cells =
+          statCell('区间调用量', fmtCN(total), '次') +
+          statCell('失败', fmtCN(fail), '次', fail > 0) +
+          statCell('失败率', rate.toFixed(2), '%', rate >= state.failThreshold) +
+          statCell('超阈值桶', fmtInt(over), '个', over > 0) +
+          statCell('单桶峰值', fmtCN(peakBucket), '次');
+        if (m.preview) {
+          var delta = prevTotal ? (total - prevTotal) / prevTotal * 100 : null;
+          cells += statCell('环比上一周期', delta == null ? '—' : (delta >= 0 ? '+' : '') + delta.toFixed(1), '%');
+        }
+        host.innerHTML = cells;
+      }
+    }
+
+    function renderReq(m) {
+      var params = [
+        'granularity=' + state.dim,
+        'from=' + new Date(m.from).toISOString(),
+        'to=' + new Date(m.to).toISOString(),
+        'timeZone=' + encodeURIComponent(TZ)
+      ];
+      if (cfg.kind === 'calls' && state.compare) params.push('compare=previous');
+      var q = params.join('&');
+      root.querySelector('.js-req').innerHTML =
+        '<span class="mc-req-p">GET</span> <span class="mc-req-k">' + cfg.endpoint + '</span>' +
+        '<span class="mc-req-p">?</span><span class="mc-req-v">' + q.replace(/&/g, '</span><span class="mc-req-p">&amp;</span><span class="mc-req-v">') + '</span>';
+    }
+
+    function renderSub(m) {
+      var L = m.L;
+      var mode = state.preset === null ? '自定义范围' : '快捷范围';
+      root.querySelector('.js-sub').innerHTML = cfg.hint(m.L.d.key, L) +
+        ' · <code>' + mode + '</code> · 时区 ' + TZ;
+    }
+
+    function renderTable(m) {
+      var rows = m.buckets.map(function (b) {
+        if (cfg.kind === 'qps') {
+          return '<tr><td>' + LABEL[state.dim](new Date(b.start)) + '</td><td class="num">' + fmtQps(b.peak) + '</td></tr>';
+        }
+        var rate = b.total ? (b.failures / b.total * 100) : 0;
+        var over = rate >= state.failThreshold;
+        return '<tr><td>' + LABEL[state.dim](new Date(b.start)) + '</td><td class="num">' + fmtInt(b.total) +
+          (m.preview ? '</td><td class="num">' + fmtInt(b.prev) : '') +
+          '</td><td class="num">' + fmtInt(b.failures) +
+          '</td><td class="num"' + (over ? ' style="color:var(--danger-text)"' : '') + '>' + rate.toFixed(2) + '%</td></tr>';
+      }).join('');
+      var head = cfg.kind === 'qps'
+        ? '<tr><th>桶起始</th><th class="num">峰值 QPS</th></tr>'
+        : '<tr><th>桶起始</th><th class="num">调用量</th>' + (m.preview ? '<th class="num">上一周期</th>' : '') +
+          '<th class="num">失败</th><th class="num">失败率</th></tr>';
+      return '<div class="table-scroll"><table class="table"><caption>' + cfg.title + ' · 按' +
+        cfg.dims.filter(function (d) { return d.key === state.dim; })[0].label + ' · 共 ' + m.buckets.length +
+        ' 个桶（' + fmtBucket(m.L.bucketMs, state.dim) + '/桶）' +
+        (m.preview ? ' · 已叠加 compare=previous' : '') +
+        '</caption><thead>' + head + '</thead><tbody>' + rows + '</tbody></table></div>';
+    }
+
+    function renderEmpty(text, cls) {
+      return '<div class="mc-state' + (cls ? ' ' + cls : '') + '">' +
+        '<div class="mc-state-title">' + text + '</div>' +
+        '<div class="mc-state-desc">试试放宽时间范围，或把维度调大</div></div>';
+    }
+
+    /** 重算模型并重绘（状态变化后统一入口） */
+    function rerender() { render(model()); }
+
+    function render(m) {
+      renderSub(m);
+      renderReq(m);
+      renderStats(m);
+      var body = root.querySelector('.js-body');
+      if (state.hidden) { body.innerHTML = renderTable(m); return; }
+
+      var L = m.L, bs = m.buckets, px = L.px, w = Math.max(bs.length * px, 200), H = 200;
+
+      if (cfg.kind === 'qps') {
+        var peak = 0, peakIdx = 0;
+        bs.forEach(function (b, i) { if (b.peak > peak) { peak = b.peak; peakIdx = i; } });
+        if (peak <= 0) { body.innerHTML = renderEmpty('该时间段暂无调用'); return; }
+        var ticks = ticksFor(peak);
+        var top = ticks[0], step = ticks.length > 1 ? ticks[0] - ticks[1] : 1;
+        var yMax = Math.max(top, 1);
+        var coords = bs.map(function (b, i) { return { x: i * px + px / 2, y: H - (b.peak / yMax) * H }; });
+        var line = coords.map(function (c, i) { return (i ? 'L' : 'M') + c.x.toFixed(2) + ',' + c.y.toFixed(2); }).join(' ');
+        var area = bs.length > 1
+          ? '<path class="mc-area" d="M' + (px / 2) + ',' + H + ' ' + line.replace(/^M/, 'L') + ' L' + ((bs.length - 1) * px + px / 2) + ',' + H + ' Z"></path>'
+          : '';
+        var lineEl = bs.length > 1
+          ? '<path class="mc-line" d="' + line + '"></path>'
+          : '<circle class="mc-dot" cx="' + coords[0].x + '" cy="' + coords[0].y + '" r="4.5"></circle>';
+        var dots = bs.map(function (b, i) {
+          return '<circle data-dot="' + i + '" class="mc-dot" cx="' + coords[i].x + '" cy="' + coords[i].y + '" r="3.5" opacity="0"></circle>';
+        }).join('');
+
+        var pk = coords[peakIdx];
+        var flip = pk.y < H * 0.18;
+        var peakHtml =
+          '<div class="mc-peak" style="left:' + pk.x + 'px;' + (flip
+            ? 'top:' + pk.y + 'px;flex-direction:column;'
+            : 'bottom:' + (H - pk.y) + 'px;flex-direction:column-reverse;') + '">' +
+          '<span class="mc-peak-stem"></span>' +
+          '<span class="mc-peak-tag' + (peak > state.threshold ? ' is-danger' : '') + '">' +
+          (peak > state.threshold ? '超阈值 ' : '峰值 ') + '<b>' + fmtQps(peak) + '</b></span></div>';
+
+        var gridHtml = ticks.map(function (t) {
+          return '<div class="mc-grid' + (t === 0 ? ' is-base' : '') + '" style="bottom:' + (t / yMax * 100) + '%"></div>';
+        }).join('');
+        var thOn = state.threshold > 0 && state.threshold <= yMax;
+        var thHtml = thOn
+          ? '<div class="mc-threshold" style="bottom:' + (state.threshold / yMax * 100) + '%"></div>'
+          : '';
+        // 阈值刻度放在 Y 轴侧：绘图区横向滚动时它不会跟着滚出视野
+        var thMark = thOn
+          ? '<span class="mc-yaxis-th" style="top:' + ((1 - state.threshold / yMax) * H) + 'px;transform:translateY(-50%)"></span>'
+          : '';
+        var showLbl = labelSampler(state.dim, px, bs.length);
+
+        body.innerHTML =
+          '<div class="mc-chart">' +
+            '<div class="mc-yaxis">' + ticks.map(function (t) { return '<span>' + tickText(t, step) + '</span>'; }).join('') + thMark + '</div>' +
+            '<div class="mc-scroll"><div class="mc-inner" style="width:' + w + 'px">' +
+              '<div class="mc-plot js-plot" style="height:' + H + 'px">' +
+                gridHtml + thHtml + peakHtml +
+                '<svg class="mc-svg" viewBox="0 0 ' + w + ' ' + H + '" width="' + w + '" height="' + H + '" aria-hidden="true">' +
+                  '<defs><linearGradient id="mc-area-grad" x1="0" y1="0" x2="0" y2="1">' +
+                    '<stop offset="0%" stop-color="var(--brand)" stop-opacity="0.14"></stop>' +
+                    '<stop offset="100%" stop-color="var(--brand)" stop-opacity="0"></stop>' +
+                  '</linearGradient></defs>' + area + lineEl + dots +
+                '</svg>' +
+                '<div class="mc-crosshair js-cross" style="display:none"></div>' +
+                '<div class="mc-tip js-tip" style="display:none"></div>' +
+              '</div>' +
+              '<div class="mc-xaxis">' + bs.map(function (b, i) {
+                return '<span class="mc-xlabel" style="width:' + px + 'px">' +
+                  (showLbl(i) ? LABEL[state.dim](new Date(b.start)) : '') + '</span>';
+              }).join('') + '</div>' +
+            '</div></div>' +
+          '</div>';
+      } else {
+        /* ---------------- 调用量 · 双栏 ---------------- */
+        var H2 = 180, HS = 48;                 // 主栏 / 副栏高度
+        var peakT = 0, maxRate = 0, maxPrev = 0;
+        bs.forEach(function (b) {
+          peakT = Math.max(peakT, b.total);
+          maxRate = Math.max(maxRate, b.total ? b.failures / b.total * 100 : 0);
+          if (b.prev != null) maxPrev = Math.max(maxPrev, b.prev);
+        });
+        if (peakT <= 0) { body.innerHTML = renderEmpty('该时间段暂无调用'); return; }
+
+        var ticks2 = ticksFor(Math.max(peakT, maxPrev));   // 量尺要容下上期的轮廓柱
+        var yMax2 = Math.max(ticks2[0], 1);
+        var showLbl2 = labelSampler(state.dim, px, bs.length);
+        var barW = Math.min(px - 5, 34);
+        var failMax = nicePercent(Math.max(maxRate * 1.15, state.failThreshold * 1.35, 0.5));
+        var thOn = state.failThreshold > 0 && state.failThreshold <= failMax;
+
+        // 峰值标记（与折线图同一套视觉语言）
+        var pkIdx = 0;
+        bs.forEach(function (b, i) { if (b.total === peakT) pkIdx = i; });
+        var pkH = peakT / yMax2 * H2;
+        var pkX = pkIdx * px + px / 2;
+        var pkFlip = pkH > H2 * 0.82;
+        var peakHtml2 =
+          '<div class="mc-peak" style="left:' + pkX + 'px;' + (pkFlip
+            ? 'top:' + (H2 - pkH) + 'px;flex-direction:column;'
+            : 'bottom:' + pkH + 'px;flex-direction:column-reverse;') + '">' +
+          '<span class="mc-peak-stem"></span>' +
+          '<span class="mc-peak-tag">峰值 <b>' + tickCN(peakT) + '</b></span></div>';
+
+        body.innerHTML =
+          '<div class="mc-chart">' +
+            '<div class="mc-axiscol">' +
+              '<div class="mc-yaxis" style="height:' + H2 + 'px">' +
+                ticks2.map(function (t) { return '<span>' + tickCN(t) + '</span>'; }).join('') +
+              '</div>' +
+              '<div class="mc-yaxis mc-yaxis--sub">' +
+                '<span>' + failMax.toFixed(failMax < 10 ? 1 : 0) + '%</span><span>0</span>' +
+              '</div>' +
+              // 阈值刻度放在轴侧：绘图区横向滚动时它不会跟着滚出视野
+              (thOn ? '<span class="mc-yaxis-th" style="top:' + (H2 + 12 + (1 - state.failThreshold / failMax) * HS) + 'px;transform:translateY(-50%)"></span>' : '') +
+            '</div>' +
+            '<div class="mc-scroll"><div class="mc-inner" style="width:' + w + 'px">' +
+              '<div class="mc-plots js-plots">' +
+                '<div class="mc-plot" style="height:' + H2 + 'px">' +
+                  ticks2.map(function (t) { return '<div class="mc-grid' + (t === 0 ? ' is-base' : '') + '" style="bottom:' + (t / yMax2 * 100) + '%"></div>'; }).join('') +
+                  peakHtml2 +
+                  '<div class="mc-bars">' + bs.map(function (b, i) {
+                    var h = Math.max(b.total / yMax2 * H2, 1);
+                    var rate = b.total ? b.failures / b.total * 100 : 0;
+                    var over = rate >= state.failThreshold;
+                    return '<div class="mc-col" data-col="' + i + '" style="width:' + px + 'px">' +
+                      (b.prev != null ? '<div class="mc-ghost" style="width:' + (barW + 8) + 'px;height:' + Math.max(b.prev / yMax2 * H2, 1) + 'px"><i></i></div>' : '') +
+                      '<div class="mc-bar" style="width:' + barW + 'px;height:' + h + 'px">' +
+                        // 柱体只表达总量；「有没有问题」由柱顶柱帽标记（只有真超阈值才给 danger）
+                        (over ? '<i class="mc-bar-cap"></i>' : '') +
+                      '</div></div>';
+                  }).join('') + '</div>' +
+                '</div>' +
+                '<div class="mc-subplot">' +
+                  (thOn ? '<div class="mc-threshold" style="bottom:' + (state.failThreshold / failMax * 100) + '%"></div>' : '') +
+                  '<div class="mc-failbars">' + bs.map(function (b, i) {
+                    var rate = b.total ? b.failures / b.total * 100 : 0;
+                    var over = rate >= state.failThreshold;
+                    var hh = b.failures > 0 ? Math.max(rate / failMax * HS, 2) : 0;
+                    return '<div class="mc-failbar' + (over ? ' is-over' : '') + '" data-fbar="' + i + '" style="width:' + px + 'px">' +
+                      (hh ? '<i style="height:' + hh.toFixed(1) + 'px"></i>' : '') + '</div>';
+                  }).join('') + '</div>' +
+                '</div>' +
+                '<div class="mc-crosshair js-cross" style="display:none"></div>' +
+                '<div class="mc-tip js-tip" style="display:none"></div>' +
+              '</div>' +
+              '<div class="mc-xaxis">' + bs.map(function (b, i) {
+                return '<span class="mc-xlabel" style="width:' + px + 'px">' +
+                  (showLbl2(i) ? LABEL[state.dim](new Date(b.start)) : '') + '</span>';
+              }).join('') + '</div>' +
+            '</div></div>' +
+          '</div>';
+      }
+      bindHover(m);
+    }
+
+    function bindHover(m) {
+      // 双栏图把命中区挂在 .js-plots（同时罩住主栏与副栏），单栏图退回 .js-plot
+      var hit = root.querySelector('.js-plots') || root.querySelector('.js-plot');
+      if (!hit) return;
+      var inner = root.querySelector('.mc-inner');
+      var cross = root.querySelector('.js-cross');
+      var tip = root.querySelector('.js-tip');
+      var L = m.L, bs = m.buckets, px = L.px;
+
+      function barTip(b) {
+        var rate = b.total ? (b.failures / b.total * 100) : 0;
+        var over = rate >= state.failThreshold;
+        var prevRow = '';
+        if (b.prev != null) {
+          var d = b.prev ? (b.total - b.prev) / b.prev * 100 : null;
+          prevRow = '<div class="mc-tip-row"><span>上一周期</span><b>' + fmtInt(b.prev) +
+            (d == null ? '' : '（' + (d >= 0 ? '+' : '') + d.toFixed(1) + '%）') + '</b></div>';
+        }
+        return '<div class="mc-tip-head"><span>桶起始</span><b>' + LABEL[state.dim](new Date(b.start)) + '</b></div>' +
+          '<div class="mc-tip-row"><span><i></i>调用量</span><b>' + fmtInt(b.total) + '</b></div>' +
+          '<div class="mc-tip-row"><span>失败</span><b class="' + (b.failures > 0 ? 'is-danger' : '') + '">' + fmtInt(b.failures) + '</b></div>' +
+          '<div class="mc-tip-row"><span>失败率</span><b class="' + (over ? 'is-danger' : '') + '">' + rate.toFixed(2) + '%' +
+          (over ? ' 超阈值' : '') + '</b></div>' +
+          '<div class="mc-tip-row"><span>平均耗时</span><b>' + (b.avgMs == null ? '—' : b.avgMs + ' ms') + '</b></div>' +
+          prevRow;
+      }
+      function qpsTip(b) {
+        return '<div class="mc-tip-head"><span>桶起始</span><b>' + LABEL[state.dim](new Date(b.start)) + '</b></div>' +
+          '<div class="mc-tip-row"><span><i></i>峰值 QPS</span><b>' + fmtQps(b.peak) + '</b></div>' +
+          '<div class="mc-tip-row"><span>对比阈值</span><b class="' + (b.peak > state.threshold ? 'is-danger' : '') + '">' +
+          (b.peak > state.threshold ? '超阈值' : '正常') + '</b></div>';
+      }
+
+      function move(e) {
+        var rect = inner.getBoundingClientRect();
+        var x = e.clientX - rect.left;
+        var i = Math.max(0, Math.min(bs.length - 1, Math.floor(x / px)));
+        var b = bs[i];
+        cross.style.display = 'block';
+        cross.style.left = (i * px + px / 2) + 'px';
+        tip.style.display = 'block';
+        tip.innerHTML = cfg.kind === 'qps' ? qpsTip(b) : barTip(b);
+        var right = i > bs.length / 2;
+        tip.style.left = (i * px + px / 2) + 'px';
+        tip.style.transform = right ? 'translateX(calc(-100% - 10px))' : 'translateX(10px)';
+        var dot = root.querySelector('[data-dot="' + i + '"]');
+        if (dot) dot.setAttribute('opacity', '1');
+        var prev = root.querySelector('.js-dot-on');
+        if (prev && prev !== dot) prev.setAttribute('opacity', '0');
+        if (dot) { dot.classList.add('js-dot-on'); dot.classList.add('mc-dot-hover'); }
+        ['.mc-col', '.mc-failbar'].forEach(function (sel) {
+          var on = root.querySelector(sel + '.is-hover');
+          var next = root.querySelector('[data-' + (sel === '.mc-col' ? 'col' : 'fbar') + '="' + i + '"]');
+          if (on && on !== next) on.classList.remove('is-hover');
+          if (next) next.classList.add('is-hover');
+        });
+      }
+      function leave() {
+        cross.style.display = 'none';
+        tip.style.display = 'none';
+        root.querySelectorAll('.js-dot-on').forEach(function (d) {
+          d.setAttribute('opacity', '0'); d.classList.remove('js-dot-on'); d.classList.remove('mc-dot-hover');
+        });
+        root.querySelectorAll('.mc-col.is-hover, .mc-failbar.is-hover').forEach(function (c) { c.classList.remove('is-hover'); });
+      }
+      hit.addEventListener('mousemove', move);
+      hit.addEventListener('mouseleave', leave);
+      tips[cfg.kind] = { leave: leave };
+    }
+
+    /* ------------------------------------------------------------- 初始化 */
+    root.querySelector('.js-dims').id = cfg.root + '-dims';
+    renderDims();
+    renderPresets();
+    root.querySelector('.js-from').value = toLocalInput(state.from);
+    root.querySelector('.js-to').value = toLocalInput(state.to);
+
+    root.querySelector('.js-apply').addEventListener('click', function () {
+      var f = new Date(root.querySelector('.js-from').value).getTime();
+      var t = new Date(root.querySelector('.js-to').value).getTime();
+      if (!(f > 0) || !(t > 0) || !(f < t)) {
+        root.querySelector('.js-apply').disabled = true;
+        return;
+      }
+      state.from = f; state.to = t;
+      root.querySelector('.js-apply').disabled = true;
+      rerender();
+    });
+    ['js-from', 'js-to'].forEach(function (id) {
+      root.querySelector('.' + id).addEventListener('input', function () {
+        root.querySelector('.js-apply').disabled = false;
+      });
+    });
+    root.querySelector('.js-reset').addEventListener('click', function () {
+      var d = dimDef();
+      state.preset = d.preset;
+      state.to = Date.now();
+      state.from = state.to - d.preset;
+      root.querySelector('.js-range').hidden = true;
+      root.querySelector('.js-apply').disabled = true;
+      renderDims(); renderPresets(); rerender();
+    });
+    root.querySelector('.js-table-btn').addEventListener('click', function () {
+      state.hidden = !state.hidden;
+      this.setAttribute('aria-pressed', String(state.hidden));
+      this.textContent = state.hidden ? '图表' : '数据表';
+      rerender();
+    });
+
+    // 对比上一周期：视图选项，切换维度/时间范围时保留
+    var cmpBtn = root.querySelector('.js-compare');
+    if (cmpBtn) {
+      cmpBtn.addEventListener('click', function () {
+        state.compare = !state.compare;
+        this.setAttribute('aria-pressed', String(state.compare));
+        var lg = root.querySelector('.js-ghost-legend');
+        if (lg) lg.hidden = !state.compare;
+        rerender();
+      });
+    }
+    // 失败率阈值：只影响量尺与着色，不改数据，所以不需要重新请求
+    var fth = root.querySelector('.js-fail-th');
+    if (fth) {
+      fth.addEventListener('input', function () {
+        state.failThreshold = Math.max(0, Number(this.value) || 0);
+        rerender();
+      });
+    }
+    var thInput = root.querySelector('.js-threshold');
+    if (thInput) {
+      thInput.addEventListener('input', function () {
+        state.threshold = Math.max(0, Number(this.value) || 0);
+        rerender();
+      });
+    }
+
+    rerender();
+    return { refresh: render, model: model };
+  }
+
+  /* ------------------------------------------------------------------ 配置 */
+  createChart({
+    root: 'qps-panel',
+    kind: 'qps',
+    title: 'QPS 峰值趋势',
+    endpoint: '/api/official-call-logs/qps-peak-trend',
+    dims: [
+      { key: 'second', label: '秒', unit: 1000, cap: 120, px: 11, preset: 3600000 },
+      { key: 'minute', label: '分', unit: MIN, cap: 120, px: 11, preset: 6 * HOUR },
+      { key: 'hour', label: '时', unit: HOUR, cap: 168, px: 12, preset: 7 * DAY },
+      { key: 'day', label: '日', unit: DAY, cap: 120, px: 13, preset: 90 * DAY },
+      { key: 'week', label: '周', unit: WEEK, cap: 60, px: 20, preset: YEAR },
+      { key: 'month', label: '月', unit: MONTH, cap: 48, px: 28, preset: 3 * YEAR }
+    ],
+    presets: [
+      { label: '1 小时', ms: 3600000 }, { label: '6 小时', ms: 6 * HOUR },
+      { label: '24 小时', ms: DAY }, { label: '7 天', ms: 7 * DAY },
+      { label: '30 天', ms: 30 * DAY }, { label: '1 年', ms: YEAR }
+    ],
+    hint: function (dim, L) {
+      var map = { second: '秒', minute: '分', hour: '时', day: '日', week: '周', month: '月' };
+      return '每桶取桶内峰值 QPS · 按' + map[dim] + ' · 桶宽 ' + fmtBucket(L.bucketMs, dim) + ' · ' + L.n + ' 桶';
+    }
+  });
+
+  createChart({
+    root: 'calls-panel',
+    kind: 'calls',
+    title: '调用量',
+    endpoint: '/api/official-call-logs/trend',
+    dims: [
+      { key: 'hour', label: '时', unit: HOUR, cap: 72, px: 16, preset: DAY },
+      { key: 'day', label: '日', unit: DAY, cap: 90, px: 14, preset: 30 * DAY },
+      { key: 'week', label: '周', unit: WEEK, cap: 60, px: 20, preset: YEAR },
+      { key: 'month', label: '月', unit: MONTH, cap: 48, px: 28, preset: 3 * YEAR },
+      { key: 'year', label: '年', unit: YEAR, cap: 24, px: 40, preset: 10 * YEAR }
+    ],
+    presets: [
+      { label: '1 小时', ms: 3600000 }, { label: '6 小时', ms: 6 * HOUR },
+      { label: '24 小时', ms: DAY }, { label: '7 天', ms: 7 * DAY },
+      { label: '30 天', ms: 30 * DAY }, { label: '1 年', ms: YEAR }
+    ],
+    hint: function (dim, L) {
+      var map = { hour: '小时', day: '日', week: '周', month: '月', year: '年' };
+      return '上栏调用量（柱帽标超阈值）· 下栏失败率 · 按' + map[dim] + ' · 桶宽 ' +
+        fmtBucket(L.bucketMs, dim) + ' · ' + L.n + ' 桶';
+    }
+  });
+
+  /* ------------------------------------------------------------------ 杂项 */
+  document.getElementById('tz-tag').textContent = '时区 ' + TZ;
+
+  var themeBtn = document.getElementById('theme-btn');
+  themeBtn.addEventListener('click', function () {
+    var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    document.documentElement.setAttribute('data-theme', dark ? 'light' : 'dark');
+    themeBtn.textContent = dark ? '切到深色' : '切到浅色';
+  });
+
+  (function skeleton() {
+    var host = document.getElementById('sk');
+    var r = lcg(7);
+    var html = '';
+    for (var i = 0; i < 22; i++) {
+      var h = 24 + Math.round(r() * 76);
+      html += '<i style="height:' + h + '%;animation-delay:' + (i * 40) + 'ms"></i>';
+    }
+    host.innerHTML = html;
+  })();
+})();
+</script>
+</body>
+</html>

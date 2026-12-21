@@ -1,0 +1,1630 @@
+# 运维三模块复合功能事实表（接口契约 contract / 定时任务 scheduled / 数据同步 tasksync）
+# 证据三栏独立：source_evidence（源码推断）/ runtime_observations（运行观察）/ business_confirmations（业务确认），不互充。
+# 基线无 git，以扫描日期 + 文件路径 + symbol 定位；行号仅辅助、可能漂移。
+# 跨模块共享规则以「shared rule：see F-XXX-*」引用，不展开（版本解析 see F-DBAPI-RUNTIME；删除保护 see F-DBAPI-DELETE；依赖保护 see F-DBAPI-DELETE；配额租约 see F-PROJAPP-*）。
+
+module: ops
+module_title: 运维三模块（接口契约 / 定时任务 / 数据同步）
+baseline: 2026-11-07 扫描；本工作区无 git/SVN，证据以「文件路径 + symbol」定位，行号辅助。
+
+features:
+
+  # ==================== 接口契约（contract，13 条） ====================
+
+  - feature_id: F-CONTRACT-TARGETS
+    name: 可选正式接口列表
+    module: contract
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-api/[id]（DocTab 内消费）"]
+      ui_entry: 正式接口详情「接口文档」Tab（DocTab.tsx）的来源接口数据
+      evidence:
+        - file: frontend/src/app/official-api/[id]/DocTab.tsx
+          symbol: DocTab
+          note: 契约编辑与发布的前端承载；无独立 /api-contracts 路由（GAP-01）
+    backend:
+      apis: ["GET /api/api-contracts/targets"]
+      permission: 会话（security/SessionFilter.java#doFilterInternal）
+      rules:
+        - 透传 OfficialApiService#list，供契约生成/创建选择绑定接口（backend-findings-B F-CONTRACT-TARGETS）
+      states: []
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/contract/ApiContractController.java
+          symbol: GET /api/api-contracts/targets
+          note: 只读
+      no_ui_note: ""
+    gaps:
+      - 前端无独立「接口契约」页面路由（/api-contracts 不存在），仅能经正式接口详情 DocTab 访问 → cross-ref GAP-01
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-CONTRACT-01"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-CONTRACT-GENERATE
+    name: 从接口生成契约快照
+    module: contract
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-api/[id]（DocTab）"]
+      ui_entry: DocTab「从接口生成」入口
+      evidence:
+        - file: frontend/src/app/official-api/[id]/DocTab.tsx
+          symbol: DocTab
+          note: GET /api/api-contracts/generate/{officialId}
+    backend:
+      apis: ["GET /api/api-contracts/generate/{officialId}"]
+      permission: 会话
+      rules:
+        - OpenApiContract#generate(detail) 读取路径/方法/参数元数据，不复制来源配置中的密钥、SQL、请求体内容（与 docs/modules/接口契约与文档门户.md 口径一致）
+      states: []
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/contract/OpenApiContract.java
+          symbol: OpenApiContract#generate
+          note: 返回 {officialApiId,sourceVersion,specification}
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-CONTRACT-01"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-CONTRACT-VALIDATE
+    name: 校验契约
+    module: contract
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-api/[id]（DocTab）"]
+      ui_entry: DocTab「校验结构」入口
+      evidence:
+        - file: frontend/src/app/official-api/[id]/DocTab.tsx
+          symbol: DocTab
+          note: POST /api/api-contracts/validate
+    backend:
+      apis: ["POST /api/api-contracts/validate"]
+      permission: 会话
+      rules:
+        - 入参 Draft{officialApiId,sourceVersion,specification,revision}（ApiContractService#validate）
+        - OpenApiContract#validate 检查结构/路径/方法与绑定接口一致；成功返回 {"valid":true}
+      states: []
+      exceptions:
+        - "409 \"正式接口版本已变化，请刷新来源并校对契约\"（来源接口 currentVersion 与 sourceVersion 不一致；ApiContractService 39 行）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/contract/ApiContractService.java
+          symbol: ApiContractService#validate
+          note: 来源版本一致性检查（发布前亦复用）
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-CONTRACT-03"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-CONTRACT-LIST
+    name: 契约列表
+    module: contract
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-api/[id]（DocTab）"]
+      ui_entry: DocTab 加载既有契约
+      evidence:
+        - file: frontend/src/app/official-api/[id]/DocTab.tsx
+          symbol: DocTab
+          note: GET /api/api-contracts
+    backend:
+      apis: ["GET /api/api-contracts"]
+      permission: 会话 + workspace 隔离（api_contracts.workspace_id）
+      rules:
+        - summary 附 available/enabled/currentSourceVersion/stale 字段（后端 findings F-CONTRACT-LIST）
+      states: []
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/contract/ApiContractService.java
+          symbol: ApiContractService#list
+          note: 只读
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: []
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-CONTRACT-CREATE
+    name: 创建契约
+    module: contract
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-api/[id]（DocTab）"]
+      ui_entry: DocTab 新建契约表单
+      evidence:
+        - file: frontend/src/app/official-api/[id]/DocTab.tsx
+          symbol: DocTab
+          note: POST /api/api-contracts
+    backend:
+      apis: ["POST /api/api-contracts"]
+      permission: 会话
+      rules:
+        - specification 加密落库（APP_CRYPTO_KEY；docs/modules/接口契约与文档门户.md 口径）
+        - 一个正式接口一份契约；title 取 specification.info.title；group 取正式接口分组
+        - 新建时 revision 可为 0（历史文档口径）
+      states: 无契约 → 草稿（visible=0，published_version=0）
+      exceptions:
+        - "409 \"该正式接口已有契约，请打开已有契约编辑\"（DuplicateKeyException 转换；ApiContractService 52 行）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/contract/ApiContractService.java
+          symbol: ApiContractService#create
+          note: 插 api_contracts；201
+      no_ui_note: ""
+    gaps:
+      - 独立契约管理页缺失，仅能经 DocTab 创建 → cross-ref GAP-01
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-CONTRACT-01", "TC-CONTRACT-02"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-CONTRACT-GET
+    name: 契约详情查询
+    module: contract
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-api/[id]（DocTab）"]
+      ui_entry: DocTab 打开契约编辑
+      evidence:
+        - file: frontend/src/app/official-api/[id]/DocTab.tsx
+          symbol: DocTab
+          note: GET /api/api-contracts/{id}
+    backend:
+      apis: ["GET /api/api-contracts/{id}"]
+      permission: 会话 + workspace
+      rules:
+        - 含 specification（解密）与 versions 历史列表
+      states: []
+      exceptions:
+        - "404 \"接口契约不存在\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/contract/ApiContractService.java
+          symbol: ApiContractService#get
+          note: 只读
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: []
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-CONTRACT-SAVE
+    name: 保存草稿（三重并发保护）
+    module: contract
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-api/[id]（DocTab）"]
+      ui_entry: DocTab「保存草稿」按钮
+      evidence:
+        - file: frontend/src/app/official-api/[id]/DocTab.tsx
+          symbol: DocTab
+          note: PUT /api/api-contracts/{id}，须携带读取时 revision
+    backend:
+      apis: ["PUT /api/api-contracts/{id}"]
+      permission: 会话 + workspace
+      rules:
+        - 并发保护一（绑定不可换）：不能更换绑定接口（400）
+        - 并发保护二（revision 乐观锁）：请求 revision 与落库不符 → 409；内存比较 + UPDATE 带 AND revision=? 条件双保险（ApiContractService 55/57 行）
+        - 并发保护三（无变化不递增）：无实质变更（OpenApiContract#tree 比较）不递增 revision
+      states: 草稿 → 草稿（revision+1，仅在有实质变更时）
+      exceptions:
+        - "400 \"已有契约不能更换绑定接口，请新建契约\"（54 行）"
+        - "409 \"契约已被其他页面修改，请重新打开后编辑\"（55/57 行）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/contract/ApiContractService.java
+          symbol: ApiContractService#save / OpenApiContract#tree
+          note: 更新 api_contracts
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-CONTRACT-04", "TC-CONTRACT-05", "TC-CONTRACT-07"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-CONTRACT-PUBLISH
+    name: 发布文档
+    module: contract
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-api/[id]（DocTab）"]
+      ui_entry: DocTab「发布文档」（发布说明 + 差异查看）
+      evidence:
+        - file: frontend/src/app/official-api/[id]/DocTab.tsx
+          symbol: DocTab
+          note: POST /api/api-contracts/{id}/publish {revision,comment}
+    backend:
+      apis: ["POST /api/api-contracts/{id}/publish"]
+      permission: 会话 + workspace
+      rules:
+        - 事务 + FOR UPDATE 行锁；先校验草稿 revision，再 validate（来源版本一致性），再比对已发布内容
+        - 与当前已发布版本 specification+source_version 全同则不新发版本（重复发布不递增「文档 vN」）
+        - 发布保存独立快照；发布后 visible=1（门户可见）
+      states: 草稿 → 已发布（published_version+1，visible=1）
+      exceptions:
+        - "409 \"契约草稿已变化，请重新打开后发布\"（草稿 revision 不符；63 行）"
+        - "409 \"正式接口版本已变化，请刷新来源并校对契约\"（validate 复用）"
+        - "400 发布说明 comment 超长（≤1000 字符约束；具体文案待核对）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/contract/ApiContractService.java
+          symbol: ApiContractService#publish（60-71 行）
+          note: 插 api_contract_versions + 主表 published_version/visible 更新
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions:
+      - 发布说明超长的精确错误文案待核对
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-CONTRACT-05", "TC-CONTRACT-06"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-CONTRACT-UNPUBLISH
+    name: 下架文档
+    module: contract
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-api/[id]（DocTab）"]
+      ui_entry: DocTab 下架入口
+      evidence:
+        - file: frontend/src/app/official-api/[id]/DocTab.tsx
+          symbol: DocTab
+          note: POST /api/api-contracts/{id}/unpublish
+    backend:
+      apis: ["POST /api/api-contracts/{id}/unpublish"]
+      permission: 会话 + workspace
+      rules:
+        - 置 visible=0，历史版本保留（历史文档口径：下架后重新发布相同内容沿用原文档版本）
+      states: 已发布 → 已下架（visible=0）
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/contract/ApiContractService.java
+          symbol: ApiContractService#unpublish（72 行）
+          note: 仅改主表可见性
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-CONTRACT-08"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-CONTRACT-DELETE
+    name: 删除契约
+    module: contract
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-api/[id]（DocTab）"]
+      ui_entry: DocTab 删除入口
+      evidence:
+        - file: frontend/src/app/official-api/[id]/DocTab.tsx
+          symbol: DocTab
+          note: DELETE /api/api-contracts/{id}
+    backend:
+      apis: ["DELETE /api/api-contracts/{id}"]
+      permission: 会话 + workspace
+      rules:
+        - 仅删 api_contracts 主表；api_contract_versions 连带删除依赖 V16 迁移的外键级联（后端 findings 疑点 9：迁移文件未逐条核对该外键定义）
+      states: 已存在（任意状态）→ 删除（含历史版本，级联待核对）
+      exceptions:
+        - "404 \"接口契约不存在\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/contract/ApiContractService.java
+          symbol: ApiContractService#delete（73 行）
+          note: 无单独版本清理语句
+      no_ui_note: ""
+    gaps:
+      - V16 迁移外键级联删未核对，版本表可能残留 → cross-ref GAP-13（后端探索疑点 9）
+    requirement_ids: []
+    open_questions:
+      - api_contract_versions 外键 ON DELETE CASCADE 是否存在，需核对 backend/src/main/resources/db/migration/ V16 迁移
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-CONTRACT-07"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-CONTRACT-VERSION
+    name: 历史版本查询
+    module: contract
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-api/[id]（DocTab）"]
+      ui_entry: DocTab 历史版本面板
+      evidence:
+        - file: frontend/src/app/official-api/[id]/DocTab.tsx
+          symbol: DocTab
+          note: GET /api/api-contracts/{id}/versions/{version}
+    backend:
+      apis: ["GET /api/api-contracts/{id}/versions/{version}"]
+      permission: 会话 + workspace
+      rules: []
+      states: []
+      exceptions:
+        - "404 \"契约版本不存在\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/contract/ApiContractService.java
+          symbol: ApiContractService#version
+          note: 只读
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-CONTRACT-08"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-CONTRACT-DIFF
+    name: 版本差异比较
+    module: contract
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-api/[id]（DocTab）"]
+      ui_entry: DocTab「查看差异」
+      evidence:
+        - file: frontend/src/app/official-api/[id]/DocTab.tsx
+          symbol: DocTab
+          note: GET /api/api-contracts/{id}/diff?from=&to=
+    backend:
+      apis: ["GET /api/api-contracts/{id}/diff?from=&to="]
+      permission: 会话 + workspace
+      rules:
+        - from=0 取已发布版本、to=0 取当前草稿（75 行）
+        - OpenApiContract#diff 变更 ≤200 条截断；返回 {changes,total,reviewCount,truncated}
+      states: []
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/contract/ApiContractService.java
+          symbol: ApiContractService#diff / OpenApiContract#diff
+          note: 只读
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-CONTRACT-08"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-CONTRACT-EXPORT
+    name: 导出 OpenAPI JSON
+    module: contract
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/official-api（列表页契约导出）", "/official-api/[id]（DocTab）"]
+      ui_entry: 正式接口列表「契约导出」按钮 / DocTab 导出
+      evidence:
+        - file: frontend/src/app/official-api/page.tsx
+          symbol: page
+          note: GET /api/api-contracts/generate/{id}（列表页直下载生成结果）
+    backend:
+      apis: ["GET /api/api-contracts/{id}/openapi?version="]
+      permission: 会话 + workspace
+      rules:
+        - 响应 Content-Disposition: attachment; filename=contract-<id净化>.json，body 为 specification
+        - 门户展示走 ApiContractService#document(id)（visible=1 且 published_version>0），由门户前端间接消费，非独立 HTTP 端点 → cross-ref GAP-01
+      states: []
+      exceptions:
+        - "404 \"文档尚未发布或已下架\"（document() 内部门户口径）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/contract/ApiContractController.java
+          symbol: GET /api/api-contracts/{id}/openapi
+          note: 下载响应
+      no_ui_note: 文档门户展示（document()）无独立管理 UI：docs/modules/接口契约与文档门户.md 描述的 /api-portal 路由与门户能力（搜索/分组/在线调试）前端不存在 → GAP-01
+    gaps:
+      - 独立文档门户页缺失，document() 无前端承载 → cross-ref GAP-01
+    requirement_ids: []
+    open_questions:
+      - 门户能力是文档超前于代码还是功能被裁剪，需人工核对（前端探索疑点 1）
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-CONTRACT-08"]
+    runtime_observations: []
+    business_confirmations: []
+
+  # ==================== 定时任务（scheduled，24 条） ====================
+
+  - feature_id: F-SCHED-LIST
+    name: 定时任务列表（接口策略）
+    module: scheduled
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/scheduled-tasks"]
+      ui_entry: 侧边栏「运行与质量 → 定时任务」；顶部模式切换「接口策略 / 调度任务」
+      evidence:
+        - file: frontend/src/app/scheduled-tasks/page.tsx
+          symbol: page
+          note: 双 tab（PageMode api|native）；任务卡含 cron/启用/Mock/入库/缓存徽标
+    backend:
+      apis: ["GET /api/scheduled-tasks"]
+      permission: 会话 + workspace（ScheduledTaskMapper#findByWorkspace）
+      rules:
+        - 本任务作为引用方登记在 DependencyService：DB API/API 接入被本任务引用时拒绝删除（shared rule：see F-DBAPI-DELETE）
+      states: []
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/scheduledtask/ScheduledTaskService.java
+          symbol: ScheduledTaskService#list（65-71 行）
+          note: 只读
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-SCHED-01"]
+    runtime_observations:
+      - environment: 本机隔离环境 backend 8080 + frontend 3000（2026-11-07）
+        role: 匿名会话（登录未启用模式）
+        data: 本机开发库既有数据
+        actions: 浏览器走查访问 /scheduled-tasks
+        observed_result: 接口策略/调度任务 双 tab 正常渲染、任务卡（cron/启用/Mock/入库/缓存徽标）可见，「打开 XXL-Job」入口与 Bean 下拉存在，无白屏/报错
+        evidence_paths: ["docs/evidence/shots-20261107/11-scheduled-tasks.png"]
+        execution_status: 通过（走查级，非全功能回归）
+    business_confirmations: []
+
+  - feature_id: F-SCHED-HANDLERS
+    name: JobHandler 目录
+    module: scheduled
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/scheduled-tasks"]
+      ui_entry: 任务表单 JobHandler 下拉 / 调度任务面板按 Handler 过滤（selectedHandler）
+      evidence:
+        - file: frontend/src/app/scheduled-tasks/page.tsx
+          symbol: page
+          note: GET /api/scheduled-tasks/handlers
+    backend:
+      apis: ["GET /api/scheduled-tasks/handlers"]
+      permission: 会话
+      rules:
+        - 反射扫描 Spring 上下文所有 @XxlJob 注解值（XxlJobHandlerCatalog#names 21-44 行）；当前实际为 scheduledApiTask、scheduledApiTask2
+      states: []
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/scheduledtask/XxlJobHandlerCatalog.java
+          symbol: XxlJobHandlerCatalog#names
+          note: 只读
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-SCHED-01"]
+    runtime_observations:
+      - environment: 本机隔离环境 backend 8080 + frontend 3000（2026-11-07）
+        role: 匿名会话
+        data: 本机开发库既有数据
+        actions: /scheduled-tasks 页面走查观察 Bean 下拉
+        observed_result: Bean 下拉存在且由 handlers 接口填充（RUN-WALK-01 条目 12「Bean 下拉」）
+        evidence_paths: ["docs/evidence/shots-20261107/11-scheduled-tasks.png"]
+        execution_status: 通过（走查级）
+    business_confirmations: []
+
+  - feature_id: F-SCHED-CONSOLE
+    name: XXL 控制台地址
+    module: scheduled
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/scheduled-tasks"]
+      ui_entry: 页面顶栏「打开 XXL-Job」跳转按钮
+      evidence:
+        - file: frontend/src/app/scheduled-tasks/page.tsx
+          symbol: page
+          note: GET /api/scheduled-tasks/xxl-console；lib/xxl-jobs.ts
+    backend:
+      apis: ["GET /api/scheduled-tasks/xxl-console"]
+      permission: 会话
+      rules:
+        - 返回 XxlJobProperties#consoleUrl（前端新窗口跳转 XXL Admin）
+      states: []
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/integration（XxlJobProperties）
+          symbol: XxlJobProperties#consoleUrl
+          note: 只读
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-SCHED-08"]
+    runtime_observations:
+      - environment: 本机隔离环境 backend 8080 + frontend 3000（2026-11-07）
+        role: 匿名会话
+        data: 本机开发库既有数据
+        actions: /scheduled-tasks 页面走查观察「打开 XXL-Job」入口
+        observed_result: 入口按钮存在（RUN-WALK-01 条目 12）；未点击验证跳转目标可达性
+        evidence_paths: ["docs/evidence/shots-20261107/11-scheduled-tasks.png"]
+        execution_status: 通过（走查级）
+    business_confirmations: []
+
+  - feature_id: F-SCHED-XXL-GROUPS
+    name: 执行器分组查询
+    module: scheduled
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/scheduled-tasks（调度任务 tab）"]
+      ui_entry: XXL 原生任务面板执行器下拉
+      evidence:
+        - file: frontend/src/app/scheduled-tasks/page.tsx
+          symbol: NativeJobPanel
+          note: GET /api/scheduled-tasks/xxl-jobs/groups
+    backend:
+      apis: ["GET /api/scheduled-tasks/xxl-jobs/groups"]
+      permission: 会话
+      rules:
+        - 代理 XxlJobAdminClient#listGroups（调 XXL-Job Admin REST）
+      states: []
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/integration/XxlJobAdminClient.java
+          symbol: XxlJobAdminClient#listGroups
+          note: 外部系统依赖（XXL-Job Admin）
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions:
+      - Admin 不可达时的错误透出形态未运行观察，待核对
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-SCHED-08"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-SCHED-XXL-LIST
+    name: XXL 原生任务列表
+    module: scheduled
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/scheduled-tasks（调度任务 tab）"]
+      ui_entry: 调度任务（native）任务列表
+      evidence:
+        - file: frontend/src/app/scheduled-tasks/page.tsx
+          symbol: NativeJobPanel
+          note: GET /api/scheduled-tasks/xxl-jobs；按 JobHandler 过滤 Bean 任务（selectedHandler）
+    backend:
+      apis: ["GET /api/scheduled-tasks/xxl-jobs"]
+      permission: 会话
+      rules:
+        - 排除所有工作空间受管任务（scheduled_tasks.xxl_job_id 已登记）且仅 BEAN 类型（XxlNativeJobService#list 50-69 行）
+      states: []
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/scheduledtask/XxlNativeJobService.java
+          symbol: XxlNativeJobService#list
+          note: 受管任务隔离（接口策略任务不出现在原生面板）
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-SCHED-08", "TC-SCHED-09"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-SCHED-XXL-CREATE
+    name: 新建 XXL 原生任务
+    module: scheduled
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/scheduled-tasks（调度任务 tab）"]
+      ui_entry: 调度任务面板「新建」表单
+      evidence:
+        - file: frontend/src/app/scheduled-tasks/page.tsx
+          symbol: NativeJobPanel
+          note: POST /api/scheduled-tasks/xxl-jobs
+    backend:
+      apis: ["POST /api/scheduled-tasks/xxl-jobs"]
+      permission: 会话
+      rules:
+        - 路由/过期/阻塞策略白名单（ROUTE_STRATEGIES/MISFIRE_STRATEGIES/BLOCK_STRATEGIES 19-24 行）
+        - 创建后强制 stop（默认停用，71-76 行）
+        - 创建后未在 Admin 列表回查可见即失败（防止幽灵任务）
+      states: 创建 → 默认停用（需显式启动）
+      exceptions:
+        - "400 \"调度中心没有返回任务\"（105 行）"
+        - "400 \"请选择执行器\"（126）/\"请输入任务描述\"（142）/\"请输入负责人\"（145）/\"报警邮件格式不正确\"（148）"
+        - "400 \"调度类型只支持 CRON 或固定速度\"（151）/\"固定速度需要大于 0 的整数秒\"（156）/\"请输入 JobHandler\"（159）/\"请输入任务参数\"（162）"
+        - "400 \"路由策略不正确\"（165）/\"子任务 ID 需要是逗号分隔的数字\"（168）/\"过期策略不正确\"（171）/\"阻塞策略不正确\"（174）/\"超时时间和失败重试次数不能小于 0\"（177）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/scheduledtask/XxlNativeJobService.java
+          symbol: XxlNativeJobService#create
+          note: 调 XXL Admin addJob 后回查列表
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-SCHED-09"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-SCHED-XXL-UPDATE
+    name: 修改 XXL 原生任务
+    module: scheduled
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/scheduled-tasks（调度任务 tab）"]
+      ui_entry: 调度任务面板编辑
+      evidence:
+        - file: frontend/src/app/scheduled-tasks/page.tsx
+          symbol: NativeJobPanel
+          note: PUT|PATCH /api/scheduled-tasks/xxl-jobs/{id}
+    backend:
+      apis: ["PUT|PATCH /api/scheduled-tasks/xxl-jobs/{id}"]
+      permission: 会话
+      rules:
+        - 受管任务（接口策略登记的 xxlJobId）拒绝修改，防止绕过接口策略直改调度配置
+      states: []
+      exceptions:
+        - "400 \"这是接口策略任务，请在接口策略中修改\"（108-112 行 rejectOwned）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/scheduledtask/XxlNativeJobService.java
+          symbol: XxlNativeJobService#rejectOwned
+          note: 原生面板与接口策略的边界保护
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-SCHED-07"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-SCHED-XXL-DELETE
+    name: 删除 XXL 原生任务
+    module: scheduled
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/scheduled-tasks（调度任务 tab）"]
+      ui_entry: 调度任务面板删除（确认弹窗文案「删除后会从 XXL-Job Admin 移除这条调度任务，且无法恢复。确认删除？」）
+      evidence:
+        - file: frontend/src/app/scheduled-tasks/page.tsx
+          symbol: removeNativeTask 附近 confirm
+          note: DELETE /api/scheduled-tasks/xxl-jobs/{id}
+    backend:
+      apis: ["DELETE /api/scheduled-tasks/xxl-jobs/{id}"]
+      permission: 会话
+      rules:
+        - rejectOwned 同 F-SCHED-XXL-UPDATE
+      states: []
+      exceptions:
+        - "400 \"这是接口策略任务，请在接口策略中修改\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/scheduledtask/XxlNativeJobService.java
+          symbol: XxlNativeJobService（删除端点 rejectOwned）
+          note: 调 XXL Admin remove
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-SCHED-07"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-SCHED-XXL-START
+    name: 启动 XXL 原生任务
+    module: scheduled
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/scheduled-tasks（调度任务 tab）"]
+      ui_entry: 调度任务面板启动操作
+      evidence:
+        - file: frontend/src/app/scheduled-tasks/page.tsx
+          symbol: NativeJobPanel
+          note: POST /api/scheduled-tasks/xxl-jobs/{id}/start
+    backend:
+      apis: ["POST /api/scheduled-tasks/xxl-jobs/{id}/start"]
+      permission: 会话
+      rules:
+        - rejectOwned 同上
+      states: 停用 → 运行中（Admin 侧调度生效）
+      exceptions:
+        - "400 \"这是接口策略任务，请在接口策略中修改\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/scheduledtask/XxlNativeJobService.java
+          symbol: XxlNativeJobService（start 端点）
+          note: 调 XXL Admin startJob
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-SCHED-09"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-SCHED-XXL-STOP
+    name: 停止 XXL 原生任务
+    module: scheduled
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/scheduled-tasks（调度任务 tab）"]
+      ui_entry: 调度任务面板停止操作
+      evidence:
+        - file: frontend/src/app/scheduled-tasks/page.tsx
+          symbol: NativeJobPanel
+          note: POST /api/scheduled-tasks/xxl-jobs/{id}/stop
+    backend:
+      apis: ["POST /api/scheduled-tasks/xxl-jobs/{id}/stop"]
+      permission: 会话
+      rules:
+        - rejectOwned 同上
+      states: 运行中 → 停用
+      exceptions:
+        - "400 \"这是接口策略任务，请在接口策略中修改\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/scheduledtask/XxlNativeJobService.java
+          symbol: XxlNativeJobService（stop 端点）
+          note: 调 XXL Admin stopJob
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-SCHED-09"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-SCHED-XXL-TRIGGER
+    name: 手动触发 XXL 原生任务
+    module: scheduled
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/scheduled-tasks（执行记录 tab）"]
+      ui_entry: 执行记录面板「执行一次」
+      evidence:
+        - file: frontend/src/app/scheduled-tasks/page.tsx
+          symbol: TaskRunPanel
+          note: POST /api/scheduled-tasks/xxl-jobs/{jobId}/runs/…/trigger（TaskRunPanel）
+    backend:
+      apis: ["POST /api/scheduled-tasks/xxl-jobs/{id}/trigger"]
+      permission: 会话
+      rules:
+        - XxlJobRunService#trigger → XXL Admin 触发接口
+      states: []
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/scheduledtask/XxlJobRunService.java
+          symbol: XxlJobRunService#trigger
+          note: 异步触发，结果看运行报表
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-SCHED-10"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-SCHED-XXL-RUNS
+    name: XXL 运行报表
+    module: scheduled
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/scheduled-tasks（执行记录 tab）"]
+      ui_entry: 执行记录面板运行列表
+      evidence:
+        - file: frontend/src/app/scheduled-tasks/page.tsx
+          symbol: TaskRunPanel
+          note: GET /api/scheduled-tasks/xxl-jobs/{jobId}/runs
+    backend:
+      apis: ["GET /api/scheduled-tasks/xxl-jobs/{id}/runs"]
+      permission: 会话
+      rules:
+        - Admin 日志分页 + 成败/运行中计数（XxlJobRunService#report）
+      states: []
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/scheduledtask/XxlJobRunService.java
+          symbol: XxlJobRunService#report
+          note: 透传 Admin 日志数据
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-SCHED-10"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-SCHED-XXL-RUN-DETAIL
+    name: XXL 运行详情
+    module: scheduled
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/scheduled-tasks（执行记录 tab）"]
+      ui_entry: 运行记录详情
+      evidence:
+        - file: frontend/src/app/scheduled-tasks/page.tsx
+          symbol: TaskRunPanel
+          note: GET /api/scheduled-tasks/xxl-jobs/{jobId}/runs/{logId}
+    backend:
+      apis: ["GET /api/scheduled-tasks/xxl-jobs/{id}/runs/{logId}"]
+      permission: 会话
+      rules:
+        - 日志正文限 8000 字符（LOG_LIMIT，XxlJobRunService 21 行）
+      states: []
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/scheduledtask/XxlJobRunService.java
+          symbol: XxlJobRunService（运行详情，LOG_LIMIT）
+          note: 截断防超大日志
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-SCHED-10"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-SCHED-XXL-ANALYZE
+    name: XXL 运行日志 AI 分析
+    module: scheduled
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/scheduled-tasks（执行记录 tab）"]
+      ui_entry: 运行详情「AI 分析」按钮
+      evidence:
+        - file: frontend/src/app/scheduled-tasks/page.tsx
+          symbol: TaskRunPanel
+          note: POST /api/scheduled-tasks/xxl-jobs/{jobId}/runs/{logId}/analyze
+    backend:
+      apis: ["POST /api/scheduled-tasks/xxl-jobs/{id}/runs/{logId}/analyze"]
+      permission: 会话
+      rules:
+        - 用 AiModelService#defaultChat（无默认取第一个 chat 模型）+ LLM 分析失败日志；副作用：外部 LLM 调用
+      states: []
+      exceptions:
+        - "400 \"请先在模型管理里配置一个对话模型\"（无可用 chat 模型）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/scheduledtask/XxlJobRunService.java
+          symbol: XxlJobRunService#analyze
+          note: AiModelService#defaultChat（71-84 行）
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-SCHED-10"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-SCHED-CREATE
+    name: 创建接口策略任务（保存并同步 XXL-Job）
+    module: scheduled
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/scheduled-tasks"]
+      ui_entry: 接口策略新建表单；保存入口为「保存并发布」按钮 → 弹出发布对话框（版本说明）确认后提交（与历史回归口径一致）
+      evidence:
+        - file: frontend/src/app/scheduled-tasks/page.tsx
+          symbol: openPublish / confirmPublish
+          note: 保存按钮文案「保存并发布」（1935 行），openPublish 先客户端校验再 setPublishOpen(true)，confirmPublish → saveCurrent(versionComment)；成功 toast「定时任务已保存并发布 vN」（669 行）
+    backend:
+      apis: ["POST /api/scheduled-tasks"]
+      permission: 会话
+      rules:
+        - 入参 ScheduledTaskRequest{name,description,cron,enabled,apiType,apiId,apiVersion?,runParams,mappings(旧版顶层),databaseSink,redisSink,jobHandler,recordPath,versionComment}
+        - apiType 限 db-api/forward/api-client/mock（API_TYPES 30 行）；cron 走 CronSupport#validate（Quartz 6/7 段、日/周互斥 ?、年段 1970-2099）
+        - ScheduledTaskApiCaller#requireApi/requireApiVersion 校验接口与固定版本存在（版本解析统一规则 shared rule：see F-DBAPI-RUNTIME）
+        - jobHandler 必须在注册目录（522-524 行）
+        - ScheduledTaskSink#validate：至少启用一个 sink；DB sink 类型限 mysql/pgsql/mongo，目标表/匹配列/映射列与 schema 对齐；Redis sink 类型限 redis 且 key 必填、expire>0
+        - 创建即向 XXL Admin addJob，enabled=true 时 startJob；失败回滚本表记录并尽量 removeJob（rollbackCreate 371-380 行）；成功后保存初始版本
+        - DB/Redis 双映射拆分存 sink JSON（scheduled_tasks.database_sink/redis_sink 列，sanitizeDatabaseSink/RedisSink 443-490 行）
+      states: 未保存（前端草稿）→ 已保存 + XXL 注册（enabled 即运行）
+      exceptions:
+        - "400 \"请输入任务名称\"（494）/\"请选择接口类型\"（498）/\"请选择接口\"（501）/\"请选择数据库数据源\"（512）/\"请选择 Redis 数据源\"（518）/\"请选择已注册的 JobHandler\"（523）"
+        - "Cron 校验：400 \"请填写 Cron 表达式\"/\"Cron 需要 6 或 7 段 Quartz 表达式\"/\"Cron 的日与周字段必须有一个是 ?（Quartz 规则）\"/\"Cron 第 N 段（<秒|分|时|日|月|周>）取值不合法\"/\"Cron 年份段需在 1970-2099 之间\"（CronSupport#validate，经 ScheduledTaskService 533 行包装为 400）"
+        - "400 \"请至少启用数据库入库或 Redis 缓存\"（ScheduledTaskSink 33 行）"
+        - "400 \"数据库入库请选择 MySQL、PostgreSQL 或 MongoDB 数据源\"（39 行）/\"请选择用于判断数据是否存在的匹配列\"（45）/\"匹配列必须来自目标表，并且出现在字段映射中\"（49）/\"目标表不存在字段 <column>\"（54）/\"目标表不存在\"（252）/\"目标表没有可映射字段\"（248）"
+        - "400 \"请选择有效的 Redis 数据源\"（68）/\"请填写 Redis Key\"（71）/\"缓存有效时间必须是大于 0 的整数\"（75）/\"请配置<数据库入库|Redis 缓存>的字段映射\"（82）/\"映射字段名不合法\"（89）/\"映射字段重复：<column>\"（92）/\"映射来源需以 params 或 response 开头\"（95）"
+        - "400 \"调度中心同步失败，且回滚任务失败：<原因>\"（376 行，Admin 注册失败且回滚 removeJob 也失败时）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/scheduledtask/ScheduledTaskService.java
+          symbol: ScheduledTaskService#create（77-107）/ rollbackCreate（371-380）/ sanitizeDatabaseSink / sanitizeRedisSink（443-490）
+          note: 副作用：scheduled_tasks 插入 + XXL Admin 建任务 + scheduled_task_versions
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions:
+      - 创建时 XXL Admin 不可达的完整失败路径（回滚成功文案）未运行观察，待核对
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-SCHED-01", "TC-SCHED-02", "TC-SCHED-03", "TC-SCHED-04", "TC-SCHED-05", "TC-SCHED-11"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-SCHED-GET
+    name: 定时任务详情查询
+    module: scheduled
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/scheduled-tasks"]
+      ui_entry: 任务卡点击进入编辑
+      evidence:
+        - file: frontend/src/app/scheduled-tasks/page.tsx
+          symbol: page
+          note: GET /api/scheduled-tasks/{id}
+    backend:
+      apis: ["GET /api/scheduled-tasks/{id}"]
+      permission: 会话 + workspace（require 382-390 行，跨空间一律 404 防探测）
+      rules: []
+      states: []
+      exceptions:
+        - "404 \"定时任务不存在\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/scheduledtask/ScheduledTaskService.java
+          symbol: ScheduledTaskService#require
+          note: workspace 隔离
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: []
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-SCHED-UPDATE
+    name: 更新定时任务
+    module: scheduled
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/scheduled-tasks"]
+      ui_entry: 编辑视图「保存并发布」
+      evidence:
+        - file: frontend/src/app/scheduled-tasks/page.tsx
+          symbol: confirmPublish
+          note: PUT|PATCH /api/scheduled-tasks/{id}；保存后 toast「定时任务已保存并发布 vN」
+    backend:
+      apis: ["PUT|PATCH /api/scheduled-tasks/{id}"]
+      permission: 会话 + workspace
+      rules:
+        - 同步中禁止修改（TaskSyncService#assertIdle → 409，111 行）
+        - 更新 XXL job（无 xxlJobId 则补建）；enabled 决定 start/stop
+        - 版本变更比对（saveVersion 194-207 行，JSON 树语义比较，有变才存新版本）
+      states: 已保存 → 更新（XXL job 配置同步更新 + cron 由 Admin 生效）
+      exceptions:
+        - "409 \"任务正在同步，请等待当前批次结束\"（TaskSyncService 50 行）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/scheduledtask/ScheduledTaskService.java
+          symbol: ScheduledTaskService#update（111 行）
+          note: 与同步引擎互斥
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-SCHED-06", "TC-SYNC-07"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-SCHED-DELETE
+    name: 删除定时任务
+    module: scheduled
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/scheduled-tasks"]
+      ui_entry: 删除按钮（确认弹窗「删除后会同步移除 XXL-Job 中的对应任务，且无法恢复。确认删除？」）
+      evidence:
+        - file: frontend/src/app/scheduled-tasks/page.tsx
+          symbol: removeTask（910 行 confirm）
+          note: DELETE /api/scheduled-tasks/{id}
+    backend:
+      apis: ["DELETE /api/scheduled-tasks/{id}"]
+      permission: 会话 + workspace
+      rules:
+        - assertIdle；removeJob（xxlJobId 非空时移除 Admin 任务）；删主表 + 版本表（133-143 行）
+      states: 已存在 → 删除（XXL 任务同步移除）
+      exceptions:
+        - "409 \"任务正在同步，请等待当前批次结束\""
+        - "404 \"定时任务不存在\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/scheduledtask/ScheduledTaskService.java
+          symbol: ScheduledTaskService#delete（133-143 行）
+          note: 与同步引擎互斥
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-SCHED-06"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-SCHED-RUN
+    name: 手动立即执行（同步等待）
+    module: scheduled
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/scheduled-tasks"]
+      ui_entry: 任务卡「立即执行」按钮（未保存改动时前端拦截）
+      evidence:
+        - file: frontend/src/app/scheduled-tasks/page.tsx
+          symbol: runTask（927 行）
+          note: POST /api/scheduled-tasks/{id}/run；isDirty/syncDirty 时 toast「请先保存任务，再立即执行」
+    backend:
+      apis: ["POST /api/scheduled-tasks/{id}/run"]
+      permission: 会话 + workspace
+      rules:
+        - 同步执行 TaskSyncService#execute(task,"manual")（233-235 行）→ begin（租约 120s）→ perform；与 @XxlJob 调度共用同一同步管线（与定时任务的关系：scheduledApiTask 按 taskId 走 TaskSyncService）
+        - 返回 ScheduledTaskRunResponse{success,databaseRows,redisKeys,message}
+      states: 空闲 → 执行中（租约持有）→ 空闲
+      exceptions:
+        - "409 \"任务正在同步，请等待当前批次结束\"（已有活跃租约时）"
+        - "429 \"已有两批同步在执行，请稍后再试\"（worker 满；见 F-SYNC-RUN）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/scheduledtask/ScheduledTaskService.java
+          symbol: ScheduledTaskService#runScheduled / ScheduledTaskController#run
+          note: 同步阻塞调用
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-SCHED-06", "TC-SYNC-04"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-SCHED-VERSIONS
+    name: 定时任务版本列表
+    module: scheduled
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/scheduled-tasks"]
+      ui_entry: 版本历史弹窗（VersionHistoryDialog）
+      evidence:
+        - file: frontend/src/app/scheduled-tasks/page.tsx
+          symbol: VersionHistoryDialog
+          note: GET /api/scheduled-tasks/{id}/versions
+    backend:
+      apis: ["GET /api/scheduled-tasks/{id}/versions"]
+      permission: 会话 + workspace
+      rules: []
+      states: []
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/scheduledtask/ScheduledTaskVersionMapper.java
+          symbol: findByTask
+          note: 只读
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-SCHED-11"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-SCHED-VERSION-GET
+    name: 定时任务版本详情
+    module: scheduled
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/scheduled-tasks"]
+      ui_entry: 版本历史弹窗查看 config
+      evidence:
+        - file: frontend/src/app/scheduled-tasks/page.tsx
+          symbol: VersionHistoryDialog
+          note: GET /api/scheduled-tasks/{id}/versions/{versionId}
+    backend:
+      apis: ["GET /api/scheduled-tasks/{id}/versions/{versionId}"]
+      permission: 会话 + workspace
+      rules:
+        - 返回含 config 快照
+      states: []
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/scheduledtask/ScheduledTaskVersionMapper.java
+          symbol: findVersion
+          note: 只读
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-SCHED-11"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-SCHED-RESTORE
+    name: 恢复定时任务版本
+    module: scheduled
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/scheduled-tasks"]
+      ui_entry: 版本历史弹窗恢复按钮
+      evidence:
+        - file: frontend/src/app/scheduled-tasks/page.tsx
+          symbol: handleRestored
+          note: POST /api/scheduled-tasks/{id}/versions/{versionId}/restore
+    backend:
+      apis: ["POST /api/scheduled-tasks/{id}/versions/{versionId}/restore"]
+      permission: 会话 + workspace
+      rules:
+        - assertIdle；恢复后同步 XXL job 并保存「回退至 vN」版本（165-191 行）
+        - 同步策略独立保存，不随旧版本恢复（docs/modules/数据同步与查询服务.md 口径；执行前应检查策略及检查点）
+      states: 历史版本快照 → 主表更新 + XXL job 同步 + 新增「回退至 vN」版本记录
+      exceptions:
+        - "409 \"任务正在同步，请等待当前批次结束\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/scheduledtask/ScheduledTaskService.java
+          symbol: ScheduledTaskService#restore（165-191 行）
+          note: 恢复会触发 Admin 任务配置更新
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-SCHED-11"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-SCHED-DEBUG
+    name: 任务调试（接口调用与 sink 预览）
+    module: scheduled
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/scheduled-tasks"]
+      ui_entry: 接口策略编辑器「写入配置」tab 调试面板（调试结果驱动映射面板；「重新调试接口后可点选字段」空态）
+      evidence:
+        - file: frontend/src/app/scheduled-tasks/page.tsx
+          symbol: page
+          note: POST /api/scheduled-tasks/debug（两次调用：调试入参、启用入库前的调试）；「调试数据已就绪」小圆点
+    backend:
+      apis: ["POST /api/scheduled-tasks/debug"]
+      permission: 会话
+      rules:
+        - 入参 {action:invoke|database|redis,…}；invoke 先调接口再给字段候选（响应字段+参数字段，debugFields 307-340 行）与映射预览（≤8 行）
+        - database/redis 调试须带 response 且对应 sink.enabled=true；写 sink 前逐 sink requireAccess（284-289 行）
+        - 映射回退规则：sink 独立 mappings 为空回退顶层旧版 mappings（sinkMappings 438-441 行）
+      states: []
+      exceptions:
+        - "400 \"请选择接口\"（242）/\"不支持的调试操作\"（255）/\"请先调试接口\"（270）"
+        - "400 \"请先启用数据库入库\"（279）/\"请先启用 Redis 缓存\"（282）"
+        - "400 \"接口没有返回数据\"（ScheduledTaskSink 110 行）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/scheduledtask/ScheduledTaskService.java
+          symbol: ScheduledTaskService#debug（237-266）/ debugSink（268-305）/ debugFields（307-340）/ sinkMappings（438-441）
+          note: 调试不落任务数据（写 sink 仅调试样本）
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-SCHED-03"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-SCHED-ENGINE
+    name: "@XxlJob 处理器 Bean（scheduledApiTask / scheduledApiTask2）"
+    module: scheduled
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: []
+      ui_entry: ""
+      evidence:
+        - file: frontend/src/app/scheduled-tasks/page.tsx
+          symbol: NativeJobPanel
+          note: 按 JobHandler 过滤 Bean 任务（selectedHandler），仅管理入口
+    backend:
+      apis: ["@XxlJob(\"scheduledApiTask\")", "@XxlJob(\"scheduledApiTask2\")"]
+      permission: XXL-Job Admin 调度触发（非 HTTP）
+      rules:
+        - 两个 Bean 逻辑相同：从 XxlJobHelper 取参数 taskId → ScheduledTaskService#runScheduled(taskId) → TaskSyncService#execute(task,"scheduled")（与手动 run 同一条同步管线）
+        - 周期由 XXL Admin 按 DB 中 cron 配置执行（scheduled_tasks.cron 同步到 Admin），代码内无固定 cron
+        - 全仓无 Spring @Scheduled 注解、@EnableScheduling 未启用（后端 findings「定时任务与外部系统总览」）
+      states: XXL 触发 → 取 taskId → 同步执行（批次记录 mode=scheduled）
+      exceptions:
+        - 执行失败进入同步批次 failed（见 F-SYNC-ENGINE）
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/scheduledtask/ScheduledApiTaskHandler.java
+          symbol: "@XxlJob(\"scheduledApiTask\")（15 行）/ @XxlJob(\"scheduledApiTask2\")（30 行）"
+          note: 后台常驻（非注解驱动）租约心跳见 F-SYNC-ENGINE
+      no_ui_note: 无管理 UI：调度执行是 XXL-Job Admin 按 cron 触发的后台能力；原生任务面板（F-SCHED-XXL-*）只透传管理，不重复实现调度逻辑
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-SCHED-06"]
+    runtime_observations: []
+    business_confirmations: []
+
+  # ==================== 数据同步（tasksync，9 条） ====================
+
+  - feature_id: F-SYNC-POLICY-GET
+    name: 读同步策略与游标
+    module: tasksync
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/scheduled-tasks（同步与补跑 tab）"]
+      ui_entry: TaskSyncPanel 策略面板
+      evidence:
+        - file: frontend/src/app/scheduled-tasks/page.tsx
+          symbol: TaskSyncPanel
+          note: GET /api/scheduled-tasks/{id}/sync-policy
+    backend:
+      apis: ["GET /api/scheduled-tasks/{taskId}/sync-policy"]
+      permission: 会话 + 任务 workspace（tasks.require）
+      rules:
+        - ensure 默认策略行（SyncPolicy#defaults：paging=false、pageParam=page、sizeParam=pageSize、pageSize=100、firstPage=1、maxPages=100、recordsPath=""、incremental=false、cursorParam=since、cursorField=id、cursorType=number、initialCursor=0、startParam=startTime、endParam=endTime）
+        - 旧任务默认不启用分页和增量，保持单次读取（docs/modules/数据同步与查询服务.md 口径）
+        - 返回 policy + 游标（解密）+ running
+      states: 无策略行 → ensure 默认；有策略行 → 返回保存值
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/scheduledtask/TaskSyncService.java
+          symbol: TaskSyncService#policy（42-47 行）/ SyncPolicy#defaults（11-13 行）
+          note: 只读（惰性建行）
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-SYNC-01"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-SYNC-POLICY-SAVE
+    name: 保存同步策略
+    module: tasksync
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/scheduled-tasks（同步与补跑 tab）"]
+      ui_entry: TaskSyncPanel 策略表单（apiDirty/syncDirty 分离的未保存守卫；同步 tab 在 apiDirty 时 disabled 并提示「请先保存任务配置，再配置同步策略」）
+      evidence:
+        - file: frontend/src/app/scheduled-tasks/page.tsx
+          symbol: TaskSyncPanel / pageTab sync disabled
+          note: PUT /api/scheduled-tasks/{id}/sync-policy
+    backend:
+      apis: ["PUT /api/scheduled-tasks/{taskId}/sync-policy"]
+      permission: 会话
+      rules:
+        - SyncPolicy#validate（13-32 行）：分页参数须不同、页大小 1-500、页范围 1-100；recordsPath 合法；增量须游标参数不与分页重名、游标字段路径、类型 number/string/time、初值可比；start/end 参数须不同且不重名
+        - 事务 FOR UPDATE + assertIdle 同锁（49-51 行）
+        - 增量来源/游标定义变更须先重置游标（begin 83 行）
+        - 策略加密落库（scheduled_task_sync.policy 列）
+        - 同步策略独立保存，不改旧任务版本 JSON 结构（docs/modules/数据同步与查询服务.md 口径）
+      states: 策略保存（加密）；变更增量来源/游标定义后检查点须显式重置才可继续
+      exceptions:
+        - "400 \"分页参数须不同，页大小 1～500，最多 1～100 页\"（SyncPolicy 19 行）"
+        - "400 \"结果数组路径不合法\"（21 行）/\"参数名须由字母、数字和下划线组成\"（33 行）"
+        - "400 \"游标参数不能与分页参数重名\"（23 行）/\"请填写游标字段路径\"（24 行）/\"请选择游标类型并填写初值\"（25 行）"
+        - "400 \"游标值不符合所选类型；时间须使用带时区的 ISO8601 格式\"（44 行）/\"不支持的游标类型\"（42 行）"
+        - "400 \"时间参数须不同，且不能与分页或游标参数重名\"（29 行）"
+        - "409 \"增量来源或游标定义已改变，请先重置检查点\"（TaskSyncService 83 行）"
+        - "409 \"任务正在同步，请等待当前批次结束\"（assertIdle）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/scheduledtask/TaskSyncService.java
+          symbol: TaskSyncService#savePolicy（事务 + assertIdle）/ SyncPolicy#validate
+          note: 写 scheduled_task_sync
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-SYNC-02", "TC-SYNC-03", "TC-SYNC-09"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-SYNC-RESET
+    name: 重置同步游标（检查点）
+    module: tasksync
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/scheduled-tasks（同步与补跑 tab）"]
+      ui_entry: TaskSyncPanel「重置检查点」
+      evidence:
+        - file: frontend/src/app/scheduled-tasks/page.tsx
+          symbol: TaskSyncPanel
+          note: POST /api/scheduled-tasks/{id}/sync-policy/reset
+    backend:
+      apis: ["POST /api/scheduled-tasks/{taskId}/sync-policy/reset"]
+      permission: 会话
+      rules:
+        - 仅无活跃租约时可重置（60-64 行）
+      states: 检查点清除 → 下批从 initialCursor 读取
+      exceptions:
+        - "409 \"任务正在同步，不能重置游标\"（63 行）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/scheduledtask/TaskSyncService.java
+          symbol: TaskSyncService#reset（60-64 行）
+          note: 租约互斥
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-SYNC-09"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-SYNC-RUN
+    name: 手动同步（异步批次）
+    module: tasksync
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/scheduled-tasks（同步与补跑 tab）"]
+      ui_entry: TaskSyncPanel「执行同步」按钮
+      evidence:
+        - file: frontend/src/app/scheduled-tasks/page.tsx
+          symbol: TaskSyncPanel
+          note: POST /api/scheduled-tasks/{id}/sync-runs（运行报告轮询）
+    backend:
+      apis: ["POST /api/scheduled-tasks/{taskId}/sync-runs"]
+      permission: 会话
+      rules:
+        - sync.submit(task,null) → mode=manual → enqueue（119-123 行）；2 线程 worker
+        - worker 满 429 且该批次标 failed、error=「同步执行器繁忙」（121 行）
+        - 每个任务同时只允许一个有效批次（租约互斥）
+      states: 提交 202 {id,status:"running"} → running → succeeded/failed/interrupted
+      exceptions:
+        - "429 \"已有两批同步在执行，请稍后再试\"（121 行）"
+        - "409 \"任务正在同步，请等待当前批次结束\"（同任务重复提交）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/scheduledtask/TaskSyncService.java
+          symbol: TaskSyncService#sync / submit / enqueue（119-123 行）
+          note: 异步执行器（2 线程）
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-SYNC-04"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-SYNC-BACKFILL
+    name: 时间段补跑
+    module: tasksync
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/scheduled-tasks（同步与补跑 tab）"]
+      ui_entry: TaskSyncPanel「补跑」对话框（本地时间输入，转带时区 ISO8601）
+      evidence:
+        - file: frontend/src/app/scheduled-tasks/page.tsx
+          symbol: TaskSyncPanel
+          note: POST /api/scheduled-tasks/{id}/backfill
+    backend:
+      apis: ["POST /api/scheduled-tasks/{taskId}/backfill"]
+      permission: 会话
+      rules:
+        - 入参 Backfill{from,to,stepHours}；modeCheck（97-106 行）：from/to 须 ISO8601 带时区、from<to、stepHours 1-744、跨度 ≤ 31×stepHours
+        - 增量模式下补跑把游标重置为 initialCursor（begin 88 行）；补跑从初始游标读取，不推进日常增量检查点
+        - 窗口按 [开始, 结束) 拆分；返回 202
+      states: 提交 202 → 多窗口批次执行
+      exceptions:
+        - "400 \"请填写补跑开始和结束时间\"（101 行）"
+        - "400 \"补跑窗口须为 1～744 小时\"（102 行；stepHours<1 或 >744）"
+        - "400 \"开始须早于结束，每批最多补跑 31 个窗口\"（104 行；from>=to 或跨度 > 31×stepHours）"
+        - "400 \"补跑时间须为带时区的 ISO8601 格式\"（105 行）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/scheduledtask/TaskSyncService.java
+          symbol: TaskSyncService#modeCheck（97-106 行）
+          note: 与 docs/modules/数据同步与查询服务.md 补跑口径一致
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-SYNC-05"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-SYNC-RUNS
+    name: 同步批次列表
+    module: tasksync
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/scheduled-tasks（同步与补跑 tab）"]
+      ui_entry: TaskSyncPanel 批次列表（触发方式/状态/行数）
+      evidence:
+        - file: frontend/src/app/scheduled-tasks/page.tsx
+          symbol: TaskSyncPanel
+          note: GET /api/scheduled-tasks/{id}/sync-runs
+    backend:
+      apis: ["GET /api/scheduled-tasks/{taskId}/sync-runs"]
+      permission: 会话
+      rules:
+        - 先 expire（200-209 行）把租约过期的 running 批次标 interrupted（锁序：先租约后批次防死锁，203 行注释）；最近 100 条
+      states: running（租约过期）→ interrupted（列表读取时修正）
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/scheduledtask/TaskSyncService.java
+          symbol: TaskSyncService#expire / runs（200-209 行）
+          note: 进程退出后失效批次靠此机制标中断
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-SYNC-08"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-SYNC-REPORT
+    name: 同步批次报告（逐页）
+    module: tasksync
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/scheduled-tasks（同步与补跑 tab）"]
+      ui_entry: 批次报告查看（逐页参数/错误）
+      evidence:
+        - file: frontend/src/app/scheduled-tasks/page.tsx
+          symbol: TaskSyncPanel
+          note: GET /api/scheduled-tasks/{id}/sync-runs/{reportId}
+    backend:
+      apis: ["GET /api/scheduled-tasks/{taskId}/sync-runs/{id}"]
+      permission: 会话
+      rules:
+        - pages 快照解密返回；历史批次保存任务配置、策略和读取起点的加密快照（docs/modules/数据同步与查询服务.md 口径）
+      states: []
+      exceptions:
+        - "404 \"同步批次不存在\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/scheduledtask/TaskSyncService.java
+          symbol: TaskSyncService#report / raw
+          note: 只读（解密）
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-SYNC-08"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-SYNC-RETRY
+    name: 重跑失败/中断批次
+    module: tasksync
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/scheduled-tasks（同步与补跑 tab）"]
+      ui_entry: 批次列表「重跑」
+      evidence:
+        - file: frontend/src/app/scheduled-tasks/page.tsx
+          symbol: TaskSyncPanel
+          note: POST /api/scheduled-tasks/{id}/sync-runs/{batchId}/retry
+    backend:
+      apis: ["POST /api/scheduled-tasks/{taskId}/sync-runs/{id}/retry"]
+      permission: 会话
+      rules:
+        - 仅 failed/interrupted 可重跑（116 行）
+        - 重放校验：任务 updatedAt 或策略/游标定义变了 → 409（85 行）；重跑从批次起点（同批固定游标起点）重放
+        - 批次失败不回滚此前成功写入的页（写入幂等依赖匹配列唯一约束/Redis Key 覆盖，docs/modules/数据同步与查询服务.md 口径）
+      states: failed/interrupted → 新批次（重放快照配置）
+      exceptions:
+        - "400 \"仅失败或中断批次可以重跑\"（116 行）"
+        - "409 \"任务或同步策略已修改，请重新执行\"（85 行）"
+        - "429 \"已有两批同步在执行，请稍后再试\"（worker 满）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/scheduledtask/TaskSyncService.java
+          symbol: TaskSyncService#retry（85/116 行）
+          note: 重放加密快照
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-SYNC-08"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-SYNC-ENGINE
+    name: 同步执行引擎（租约 / 分页 / 检查点）
+    module: tasksync
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: []
+      ui_entry: ""
+      evidence: []
+    backend:
+      apis: []
+      permission: 执行线程注入伪造会话 SessionContext("sync:<batchId>",task.ownerId,workspaceId)（132 行）
+      rules:
+        - 每批租约 120s、心跳 15s 续期（构造器 31-34 行）；同步租约 409「同步执行租约已失效」（126 行）
+        - 后台常驻 daemon 线程（非 @Scheduled）：TaskSyncService 租约心跳线程 + ProjectQuotaService 配额租约续期 15s/过期清理线程，二者均 @PreDestroy 收尾（配额租约 shared rule：see F-PROJAPP-*）
+        - 分页逐页调用，每批 ≤1000 页（145 行）；同批所有分页固定同一游标起点（150 行注释）；结束判定=返回条数 < 页大小
+        - 增量推进：处理完所有页后取响应内最大游标写检查点（159 行）；响应游标为空 400
+        - 末页仍满且达上限 → 400 且检查点不推进（173 行）；完成事务里任务配置被改 → 409 检查点不推进（179 行）
+        - 写库经 ScheduledTaskSink#write（108-163 行）：关系库多行单连接单事务 upsertRelationalBatch（962-985 行）；Mongo 逐行 upsert；Redis 按 Key 模板逐行 setex；写入漏斗过开放表白名单（shared rule：see F-DBINST-ENABLED-TABLES 执行漏斗）
+        - 运行期轻量校验不扫 schema（ScheduledTaskSink#validateForRun 166-214 行）
+      states: begin（租约 120s）→ 逐页拉取+写入+persist 进度 → 完成事务（推进检查点）→ release；失败/中断不推进检查点
+      exceptions:
+        - "400 \"每批最多处理 1000 页，请缩小补跑范围\"（145 行）"
+        - "400 \"响应游标不能为空\"（159 行）/\"响应中缺少字段：<path>\"（SyncPolicy 50 行）/\"同步结果路径必须指向数组，请检查结果数组路径\"（SyncPolicy 59 行）"
+        - "400 \"已达到分页上限且末页仍满，请提高上限或缩小范围后重跑；检查点未推进\"（173 行）"
+        - "409 \"任务执行期间配置已变化，检查点未推进\"（179 行）"
+        - "409 \"同步执行租约已失效\"（126 行）"
+        - "IllegalStateException \"同步执行已中断\"（线程中断，144 行）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/scheduledtask/TaskSyncService.java
+          symbol: TaskSyncService#perform（130-196 行）/ 构造器（31-34 行）
+          note: 与 docs/modules/数据同步与查询服务.md「分页与增量」口径一致
+      no_ui_note: 无管理 UI：同步引擎是后台执行面，批次进度经 F-SYNC-RUNS/F-SYNC-REPORT 查询；租约与检查点为内部机制
+    gaps:
+      - 批次失败不回滚已写入页、无 DB/Redis 分布式事务（历史文档明确口径，非缺陷；DB 匹配列需唯一约束、Redis Key 可稳定覆盖）
+    requirement_ids: []
+    open_questions:
+      - 手动执行（F-SCHED-RUN）走同步阻塞、@XxlJob 走 Admin 调度，二者与异步 manual 批次（F-SYNC-RUN）的并发上限交互（同步执行是否占 worker 名额）未运行验证，待核对
+    related_manual_pages: ["docs/manual/ops.md"]
+    related_test_cases: ["TC-SYNC-06", "TC-SYNC-07", "TC-SYNC-09"]
+    runtime_observations: []
+    business_confirmations: []
+
+coverage_summary:
+  total_features: 46
+  with_source_evidence: 46
+  runtime_verified: 3   # 仅 F-SCHED-LIST / F-SCHED-HANDLERS / F-SCHED-CONSOLE 经 RUN-WALK-01 定时任务页走查（浏览级）；口径说明见 docs/features/sections/ops.md
+  business_confirmed: 0 # 全部业务确认项均待确认
+
+# 跨模块校对点备忘：
+# 1. GAP-01（接口契约/文档门户独立页面缺失）：docs/modules/接口契约与文档门户.md 描述 /api-contracts 与 /api-portal 路由及门户搜索/分组/在线调试能力，前端均不存在；契约能力仅承载于正式接口详情 DocTab（/official-api/[id]）。本表 F-CONTRACT-* 全部条目受此影响。
+# 2. GAP-13（契约删除版本表级联待核对）：F-CONTRACT-DELETE 依赖 V16 迁移 api_contract_versions 外键级联，迁移文件未逐条核对（后端探索疑点 9）。
+# 3. shared rule 引用：版本解析 see F-DBAPI-RUNTIME（resolveConfig 统一规则）；删除保护 see F-DBAPI-DELETE（DependencyService#requireApiDeletable 把定时任务登记为引用方）；开放表白名单 see F-DBINST-ENABLED-TABLES；配额租约 daemon see F-PROJAPP-*。
+# 4. 与定时任务的关系：scheduledApiTask/scheduledApiTask2 按 taskId 走 TaskSyncService#execute(task,"scheduled")，与手动 run（F-SCHED-RUN）共用 F-SYNC-ENGINE 管线。

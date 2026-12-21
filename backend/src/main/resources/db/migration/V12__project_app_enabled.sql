@@ -1,0 +1,2 @@
+ALTER TABLE project_apps
+  ADD COLUMN enabled TINYINT NOT NULL DEFAULT 1;

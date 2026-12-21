@@ -1,0 +1,3627 @@
+/* ============================
+   Orchestration Editor Styles
+   ============================ */
+
+/* --- Entry Row --- */
+.orchestrationEntry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 24px;
+  margin-top: 20px;
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.orchestrationEntry:hover {
+  border-color: var(--color-primary);
+  box-shadow: 0 4px 20px rgba(99, 102, 241, 0.12);
+}
+
+.entryLeft {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.entryIcon {
+  font-size: 20px;
+  width: 42px;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-bg-card);
+  color: var(--color-primary);
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.1);
+}
+
+.entryTitle {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-text);
+  letter-spacing: 0;
+}
+
+.entryDesc {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  margin-top: 4px;
+}
+
+/* Status Labels */
+.statusConfigured {
+  font-size: 11px;
+  padding: 4px 12px;
+  border-radius: var(--radius-xl);
+  background: rgba(34, 197, 94, 0.1);
+  color: #16a34a;
+  font-weight: 600;
+  border: 1px solid rgba(34, 197, 94, 0.25);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.statusUnconfigured {
+  font-size: 11px;
+  padding: 4px 12px;
+  border-radius: var(--radius-xl);
+  background: rgba(107, 114, 128, 0.08);
+  color: var(--color-text-muted);
+  font-weight: 600;
+  border: 1px solid rgba(107, 114, 128, 0.2);
+}
+
+.entryNavBtn {
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.entryNavBtn:hover {
+  background: var(--color-primary);
+  color: #fff;
+  border-color: var(--color-primary);
+  transform: translateX(4px);
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
+}
+
+/* ==============================
+   Full-screen Workspace Overlay
+   ============================== */
+
+.workspaceOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: var(--color-bg);
+  animation: workspaceEnter 0.16s ease-out;
+}
+
+@keyframes workspaceEnter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.workspace {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  width: 100vw;
+  background: var(--color-bg-card);
+}
+
+/* --- Top Bar --- */
+.workspaceTopBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  height: 52px;
+  background: var(--color-bg);
+  border-bottom: 1px solid var(--color-border);
+  flex-shrink: 0;
+  z-index: 10;
+}
+
+.topBarLeft {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.backBtn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.backBtn:hover {
+  background: var(--color-bg-hover);
+  color: var(--color-text);
+  border-color: var(--color-text-muted);
+}
+
+.topBarTitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-text);
+  letter-spacing: 0;
+}
+
+.topBarIcon {
+  color: var(--color-primary);
+}
+
+.topBarRight {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.paramsBadge {
+  font-size: 12px;
+  padding: 6px 14px;
+  border-radius: 10px;
+  background: rgba(99, 102, 241, 0.08);
+  color: var(--color-primary);
+  border: 1px solid rgba(99, 102, 241, 0.15);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.noticeBadge {
+  font-size: 12px;
+  padding: 6px 14px;
+  border-radius: 10px;
+  background: rgba(34, 197, 94, 0.1);
+  color: #15803d;
+  border: 1px solid rgba(34, 197, 94, 0.18);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 360px;
+}
+
+.warningBadge {
+  font-size: 12px;
+  padding: 6px 14px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.12);
+  color: #b45309;
+  border: 1px solid rgba(245, 158, 11, 0.22);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 420px;
+}
+
+.refreshBtn, .runBtn, .saveBtn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  height: 34px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.refreshBtn {
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-secondary);
+}
+
+.refreshBtn:hover:not(:disabled) {
+  background: var(--color-bg-hover);
+  border-color: var(--color-text-muted);
+}
+
+.runBtn {
+  background: var(--color-primary);
+  border: 1px solid var(--color-primary);
+  color: #fff;
+}
+
+.runBtn:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+}
+
+.runBtn.running {
+  background: var(--color-warning);
+  border-color: var(--color-warning);
+}
+
+.saveBtn {
+  background: rgba(34, 197, 94, 0.1);
+  border: 1px solid rgba(34, 197, 94, 0.2);
+  color: #16a34a;
+}
+
+.saveBtn:hover:not(:disabled) {
+  background: rgba(34, 197, 94, 0.15);
+}
+
+/* --- Workspace Body --- */
+.workspaceBody {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+.validationPanel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 24px;
+  border-bottom: 1px solid var(--color-border);
+  background: rgba(255, 251, 235, 0.85);
+}
+
+.validationItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: default;
+  appearance: none;
+  outline: none;
+}
+
+.validationItem.warning {
+  color: #b45309;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.2);
+}
+
+.validationItem.error {
+  color: #b91c1c;
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.18);
+}
+
+.validationItem.clickable {
+  cursor: pointer;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.validationItem.clickable:hover:not(:disabled) {
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
+}
+
+.validationItem:disabled {
+  opacity: 1;
+}
+
+/* --- Left: Canvas Area --- */
+.canvasArea {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  background: #f8fafc;
+  position: relative;
+  min-width: 0;
+}
+
+.flowItem:hover {
+  transform: none;
+}
+
+/* --- Endpoint Boxes --- */
+.endpointBox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 80px;
+  height: 80px;
+  border-radius: var(--radius-xl);
+  border: 1px solid;
+  flex-shrink: 0;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.endpointBox:hover {
+  border-color: var(--color-text-secondary);
+}
+
+.endpointBox.input {
+  border-color: var(--color-success);
+  background: var(--color-success-soft);
+  color: var(--color-success);
+}
+
+.endpointBox.output {
+  border-color: var(--color-primary-accent);
+  background: var(--color-primary-lighter);
+  color: var(--color-primary-accent);
+}
+
+.endpointIcon {
+  font-size: 24px;
+}
+
+.endpointLabel {
+  font-size: 11px;
+  font-weight: 700;
+  margin-top: 6px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* --- Node Cards --- */
+.nodeCard {
+  position: relative;
+  box-sizing: border-box;
+  background: #ffffff;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  border-radius: var(--radius-xl);
+  padding: 18px 20px;
+  width: 250px;
+  cursor: grab;
+  transition: box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.22s ease;
+  box-shadow: none;
+}
+
+.nodeCard:hover {
+  border-color: var(--color-border-hover);
+}
+
+.nodeCard.active {
+  border-color: var(--color-primary-accent);
+  box-shadow: 0 0 0 2px var(--color-primary-lighter);
+}
+
+.nodeOrderBadge {
+  position: absolute;
+  top: -10px;
+  left: -10px;
+  width: 26px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--color-primary-accent);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: none;
+  border: 2px solid #ffffff;
+}
+
+.nodeCardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.nodeTypeTag {
+  font-size: 12px;
+  padding: 4px 12px;
+  border-radius: 10px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.nodeTypeTag.filter { background: rgba(16, 185, 129, 0.1); color: #059669; }
+.nodeTypeTag.map { background: rgba(59, 130, 246, 0.1); color: #2563eb; }
+.nodeTypeTag.compute { background: rgba(245, 158, 11, 0.1); color: #d97706; }
+.nodeTypeTag.sort { background: rgba(139, 92, 246, 0.1); color: #7c3aed; }
+.nodeTypeTag.fetch { background: rgba(14, 165, 233, 0.12); color: #0369a1; }
+.nodeTypeTag.join { background: rgba(244, 63, 94, 0.1); color: #e11d48; }
+.nodeTypeTag.output { background: rgba(13, 148, 136, 0.12); color: #0f766e; }
+
+/* 刷新按钮 loading 旋转（替代不存在的全局 animate-spin 类） */
+.spinIcon {
+  animation: spinIcon 0.8s linear infinite;
+}
+
+@keyframes spinIcon {
+  to { transform: rotate(360deg); }
+}
+
+/* --- React Flow canvas --- */
+.flowCanvas {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+}
+
+.flowCanvas :global(.react-flow__node) {
+  cursor: grab;
+}
+
+.flowCanvas :global(.react-flow__node-source),
+.flowCanvas :global(.react-flow__node-sink) {
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  width: 80px !important;
+  height: 80px !important;
+}
+
+.flowCanvas :global(.react-flow__node.dragging) {
+  cursor: grabbing;
+}
+
+.flowCanvas :global(.react-flow__edge.selected .react-flow__edge-path) {
+  stroke: #ef4444;
+  stroke-width: 3;
+}
+
+/* 连线中点的删除按钮（EdgeLabelRenderer 浮层，需显式恢复 pointer-events）；
+   浮层需压过 elevateEdgesOnSelect 提升的选中边（z-index 1000），否则命中层会挡住按钮 */
+
+.flowCanvas :global(.react-flow__edgelabel-renderer) {
+  z-index: 1001;
+}
+
+.flowCanvas :global(.react-flow__controls) {
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  box-shadow: var(--shadow-md);
+}
+
+.flowHandle {
+  width: 12px !important;
+  height: 12px !important;
+  min-width: 12px !important;
+  min-height: 12px !important;
+  background: #ffffff !important;
+  border: 2px solid var(--color-primary-accent) !important;
+  border-radius: 50% !important;
+  z-index: 2;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+/* 端口钉在节点边框上：React Flow 默认把把手中心放在边框外一个半径，
+   连线会因此在节点之间留出一段空白。 */
+.flowCanvas :global(.react-flow__handle-left) {
+  left: 0 !important;
+}
+
+.flowCanvas :global(.react-flow__handle-right) {
+  right: 0 !important;
+  left: auto !important;
+}
+
+.flowHandle:hover {
+  background: var(--color-primary-accent) !important;
+  transform: scale(1.25);
+}
+
+.flowMiniMap {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-md);
+}
+
+.flowSideStack {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  max-height: calc(100% - 32px);
+}
+
+.flowToolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 6px 12px;
+  background: #ffffff;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.flowToolbar button {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-primary-lighter);
+  color: var(--color-primary-accent);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.flowToolbar button:hover {
+  background: var(--color-bg-hover);
+}
+
+.flowEmptyHint {
+  position: absolute;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 18px;
+  background: #ffffff;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.nodeCardDetached {
+  border-style: dashed;
+  opacity: 0.85;
+}
+
+.nodeDetachedHint {
+  margin-top: 8px;
+  font-size: 11px;
+  color: #b45309;
+}
+
+/* --- Params panel inside node config --- */
+.paramsPanel {
+  margin-bottom: 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: #f8fafc;
+  overflow: hidden;
+}
+
+.paramsPanelHeader {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.paramsPanelTitle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.paramsPanelCount {
+  min-width: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #e0e7ff;
+  color: #4338ca;
+  font-size: 11px;
+  text-align: center;
+}
+
+.paramsPanelToggle {
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+.paramsPanelEmpty {
+  padding: 0 14px 12px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  line-height: 1.6;
+}
+
+.paramsPanelList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 10px 10px;
+}
+
+.paramsPanelItem {
+  position: relative;
+  padding: 10px 12px;
+  background: #ffffff;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+}
+
+.paramsPanelItemMain {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-right: 120px;
+}
+
+.paramsPanelKey {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.paramsPanelType {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: none;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: #f1f5f9;
+  color: var(--color-text-secondary);
+}
+
+.paramsPanelDesc {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.paramsPanelItemMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--color-text-secondary);
+}
+
+/* 入参行头部：点击展开值填写 */
+.paramsPanelItemHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.paramsPanelItemHead:hover .paramsPanelKey {
+  color: #4f46e5;
+}
+
+.paramsPanelChevron {
+  flex: none;
+  margin-left: auto;
+  color: #94a3b8;
+  transition: transform 0.2s ease;
+}
+
+.paramsPanelChevronOpen {
+  transform: rotate(90deg);
+}
+
+.paramsPanelValueRow {
+  margin-top: 8px;
+}
+
+.paramsPanelValueRow .form-input {
+  width: 100%;
+}
+
+.paramsPanelCopy {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: #ffffff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  color: #4338ca;
+  cursor: pointer;
+}
+
+.paramsPanelCopy:hover {
+  background: #eef2ff;
+}
+
+.nodeActions {
+  display: flex;
+  gap: 6px;
+}
+
+.nodeActionBtn {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 14px;
+  opacity: 0;
+  transition: all 0.2s;
+}
+
+.nodeCard:hover .nodeActionBtn {
+  opacity: 1;
+}
+
+.nodeActionBtn:hover {
+  background: var(--color-bg-hover);
+  border-color: var(--color-text-muted);
+}
+
+.nodeActionBtn.delete:hover {
+  color: #ef4444;
+  border-color: #fca5a5;
+  background: #fef2f2;
+}
+
+.nodeCardBody {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+/* --- Node Summary --- */
+.nodeSummary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.nodeSummaryItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+  background: #f8fafc;
+  border-radius: 7px;
+  border: 1px solid #f1f5f9;
+}
+
+.nodeSummaryValue {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+/* --- Right Panel Refinement --- */
+.configHeaderActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.configDeleteBtn {
+  color: #ef4444;
+}
+
+/* 删除按钮 hover 只做红色高亮，不复用关闭按钮的图标旋转。
+   组合选择器抬高优先级，压过 .configCloseBtn:hover 的 rotate(90deg) */
+.configCloseBtn.configDeleteBtn:hover {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #dc2626;
+  transform: none;
+}
+
+.configCloseBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  background: var(--color-bg-subtle);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  cursor: pointer;
+  color: var(--color-text-muted);
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  padding: 0;
+}
+
+.configCloseBtn:hover {
+  background: #fee2e2;
+  color: #ef4444;
+  border-color: #fca5a5;
+  transform: rotate(90deg);
+}
+
+.configAddBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 40px;
+  margin-top: 16px;
+  border: 1.5px dashed var(--color-border);
+  border-radius: 12px;
+  background: var(--color-bg);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.configAddBtn:hover {
+  background: rgba(99, 102, 241, 0.05);
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+  border-style: solid;
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.1);
+}
+
+.configAddBtn svg {
+  transition: transform 0.2s;
+}
+
+.configAddBtn:hover svg {
+  transform: scale(1.2);
+}
+
+.configRemoveBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  cursor: pointer;
+  color: var(--color-text-muted);
+  transition: all 0.2s;
+  flex-shrink: 0;
+}
+
+.configRemoveBtn:hover {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #ef4444;
+  transform: scale(1.05);
+}
+
+.computeBlock {
+  padding: 18px;
+  background: rgba(0, 0, 0, 0.01);
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--color-border);
+  margin-bottom: 16px;
+  transition: all 0.2s ease;
+  position: relative;
+}
+
+.computeBlock:hover {
+  background: var(--color-bg);
+  border-color: var(--color-text-muted);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03);
+}
+
+.computeHint {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 12px 16px;
+  background: rgba(99, 102, 241, 0.05);
+  border: 1px solid rgba(99, 102, 241, 0.1);
+  border-radius: 12px;
+  color: var(--color-primary);
+  font-size: 12px;
+  line-height: 1.5;
+  font-weight: 500;
+}
+
+.computeHint svg {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.entryInfo {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.debug {
+  color: #3b82f6;
+}
+
+.debug:hover {
+  color: #2563eb;
+  border-color: #93c5fd;
+  background: #eff6ff;
+}
+
+.delete {
+  color: #ef4444;
+}
+
+.configHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--color-border);
+  background: #fafbfc;
+  flex-shrink: 0;
+}
+
+.configTitle {
+  min-width: 0;
+}
+
+.configBody {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.configFooter {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  border-top: 1px solid var(--color-border);
+  background: #fafbfc;
+  flex-shrink: 0;
+}
+
+.configSection {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.configSectionTitle {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--color-text-muted);
+}
+
+.configRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.configRow :is(.form-input, .form-select) {
+  min-width: 0;
+}
+
+.formGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.formLabel {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.formHelperText {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.fieldInputRow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.fieldInputRow :global(.form-input) {
+  min-width: 0;
+  flex: 1;
+}
+
+.fieldCheckboxList {
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  padding: 8px 10px;
+  background: var(--color-bg);
+}
+
+.fieldCheckboxItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.fieldCheckboxItem:hover {
+  background: rgba(99, 102, 241, 0.08);
+}
+
+.fieldCheckbox {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.fieldName {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fieldTreeBrace {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--color-text-muted);
+  padding: 0 8px;
+}
+
+.noFieldsHint {
+  padding: 14px 12px;
+  border-radius: 10px;
+  background: rgba(107, 114, 128, 0.08);
+  border: 1px dashed rgba(107, 114, 128, 0.35);
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.nodeSummaryKey {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.chatPanelOverlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: flex-end;
+  background: rgba(15, 23, 42, 0.12);
+  backdrop-filter: blur(6px);
+  z-index: 30;
+}
+
+.chatPanel {
+  width: min(520px, 100%);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: rgba(255, 255, 255, 0.96);
+  border-left: 1px solid rgba(99, 102, 241, 0.12);
+  box-shadow: -16px 0 40px rgba(15, 23, 42, 0.12);
+}
+
+.chatPanelHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 20px 16px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg-card);
+}
+
+.chatPanelTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.chatPanelTitle svg {
+  color: var(--color-primary);
+}
+
+.chatPanelDesc {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.chatHeaderActions {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.chatModelPicker {
+  position: relative;
+}
+
+.chatModelBtn {
+  min-width: 220px;
+  max-width: 300px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  height: 36px;
+  border-radius: 12px;
+  border: 1px solid rgba(99, 102, 241, 0.18);
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--color-primary);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: var(--shadow-sm);
+}
+
+.chatModelBtn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chatModelBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.chatModelMenu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 320px;
+  padding: 12px;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--color-border);
+  background: rgba(255, 255, 255, 0.98);
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.16);
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chatModelMenuHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--color-text-muted);
+}
+
+.chatModelRefreshBtn {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-bg);
+  color: var(--color-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.chatModelOption {
+  text-align: left;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-bg);
+  padding: 10px 12px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--color-text-secondary);
+}
+
+.chatModelOption strong {
+  color: var(--color-text);
+  font-size: 13px;
+}
+
+.chatModelOption span {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.chatModelOption.active,
+.chatModelOption:hover {
+  border-color: rgba(99, 102, 241, 0.2);
+  background: rgba(99, 102, 241, 0.06);
+}
+
+.chatModelEmpty {
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--color-bg-subtle);
+  border: 1px dashed var(--color-border);
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  line-height: 1.6;
+}
+
+.chatContextBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 20px 0;
+}
+
+.chatContextBar span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: rgba(99, 102, 241, 0.08);
+  border: 1px solid rgba(99, 102, 241, 0.12);
+  color: var(--color-primary);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.chatSuggestionRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 20px 0;
+}
+
+.chatSuggestionBtn {
+  border: 1px solid var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-text-secondary);
+  border-radius: 999px;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.chatSuggestionBtn:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+  background: rgba(99, 102, 241, 0.05);
+}
+
+.chatMessages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+}
+
+.chatMessage {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chatMessageRole {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--color-text-muted);
+}
+
+.chatMessageBubble {
+  max-width: 92%;
+  padding: 12px 14px;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+
+.chatDiffCard {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed rgba(99, 102, 241, 0.2);
+}
+
+.chatDiffTitle {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--color-text-muted);
+  margin-bottom: 8px;
+}
+
+.chatDiffItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--color-text-secondary);
+}
+
+.chatDiffBullet {
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+.assistant .chatMessageBubble {
+  border-color: rgba(99, 102, 241, 0.16);
+  background: rgba(99, 102, 241, 0.05);
+}
+
+.user {
+  align-items: flex-end;
+}
+
+.user .chatMessageRole {
+  color: var(--color-primary);
+}
+
+.user .chatMessageBubble {
+  background: var(--color-bg-card);
+  border-color: rgba(99, 102, 241, 0.2);
+}
+
+.error .chatMessageBubble {
+  border-color: rgba(239, 68, 68, 0.18);
+  background: rgba(239, 68, 68, 0.06);
+  color: #b91c1c;
+}
+
+.chatComposer {
+  border-top: 1px solid var(--color-border);
+  padding: 16px 20px 20px;
+  background: var(--color-bg-card);
+}
+
+.chatTextarea {
+  width: 100%;
+  min-height: 112px;
+  resize: vertical;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--color-border);
+  padding: 14px 16px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--color-text);
+  background: var(--color-bg);
+  outline: none;
+  transition: all 0.2s ease;
+}
+
+.chatTextarea:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+}
+
+.chatComposerFooter {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.chatComposerHint {
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+.chatComposerActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.chatFixBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid rgba(245, 158, 11, 0.26);
+  border-radius: 12px;
+  background: rgba(255, 251, 235, 0.92);
+  color: #b45309;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.chatFixBtn:hover:not(:disabled) {
+  border-color: rgba(245, 158, 11, 0.4);
+  box-shadow: 0 8px 20px rgba(245, 158, 11, 0.14);
+}
+
+.chatSendBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--color-primary);
+  border-radius: 12px;
+  background: var(--color-primary);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 8px 20px rgba(99, 102, 241, 0.2);
+}
+
+.chatSendBtn:hover:not(:disabled) {
+  box-shadow: 0 10px 24px rgba(99, 102, 241, 0.26);
+}
+
+.chatFixBtn:disabled,
+.chatSendBtn:disabled,
+.chatSuggestionBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.modelReminderCard {
+  width: min(480px, calc(100% - 32px));
+  margin: auto;
+  padding: 28px;
+  border-radius: var(--radius-xl);
+  background: var(--color-bg-card);
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.modelReminderIcon {
+  width: 52px;
+  height: 52px;
+  border-radius: var(--radius-xl);
+  background: rgba(99, 102, 241, 0.08);
+  color: var(--color-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.modelReminderTitle {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--color-text);
+}
+
+.modelReminderDesc {
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--color-text-secondary);
+}
+
+.modelReminderActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+@media (max-width: 1180px) {
+  .workspaceTopBar {
+    padding: 0 16px;
+    height: auto;
+    min-height: 52px;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-content: center;
+  }
+
+  .topBarRight {
+    width: 100%;
+    padding-bottom: 10px;
+    flex-wrap: wrap;
+  }
+
+  .workspaceBody {
+    flex-direction: row;
+  }
+
+  .chatPanelOverlay {
+    inset: auto 0 0 0;
+  }
+
+  .chatPanel {
+    width: 100%;
+    max-height: min(78vh, 720px);
+    border-left: none;
+    border-top: 1px solid rgba(99, 102, 241, 0.12);
+    box-shadow: 0 -12px 32px rgba(15, 23, 42, 0.16);
+  }
+
+  .chatHeaderActions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .chatModelBtn {
+    min-width: 0;
+    width: 100%;
+    max-width: none;
+  }
+
+  .chatComposerFooter {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .chatComposerActions {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .modelReminderActions {
+    flex-direction: column-reverse;
+  }}
+
+.nodeDrawer {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  height: 100%;
+  background: #ffffff;
+  border-right: 1px solid var(--color-border);
+  transition: width 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+  overflow: hidden;
+  z-index: 15;
+}
+
+.nodeDrawerOpen {
+  width: 240px;
+}
+
+.nodeDrawerClosed {
+  width: 58px;
+}
+
+.nodeDrawerHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 14px 14px 16px;
+  height: 52px;
+  border-bottom: 1px solid var(--color-border);
+  background: #fafbfc;
+}
+
+.nodeDrawerHeaderLeft {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.nodeDrawerHeaderIcon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--color-primary-lighter);
+  color: var(--color-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nodeDrawerHeaderIconMini {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: rgba(99, 102, 241, 0.08);
+  color: var(--color-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nodeDrawerHeaderTexts {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.nodeDrawerTitle {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-text);
+  letter-spacing: 0;
+}
+
+.nodeDrawerSubtitle {
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+.nodeDrawerToggle {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--color-border);
+  background: #ffffff;
+  color: var(--color-text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.nodeDrawerToggle:hover {
+  background: var(--color-bg-hover);
+  color: var(--color-text);
+  border-color: #cbd5e1;
+}
+
+.nodeDrawerBody {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 12px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.nodeDrawerSectionLabel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--color-text-muted);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.nodeCountChip {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.06);
+  color: var(--color-text-secondary);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.nodeTypeList {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.nodeTypeRail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.nodeTypeCard {
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  background: #ffffff;
+  border-radius: 0;
+  padding: 12px 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  transition: background var(--transition-fast);
+  position: relative;
+}
+
+.nodeDrawerClosed .nodeTypeCard {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+}
+
+.nodeTypeCard:hover {
+  background: var(--color-bg-subtle);
+}
+
+.nodeTypeIconBox {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: transform 0.18s ease;
+}
+
+.nodeTypeCard:hover .nodeTypeIconBox {
+  color: var(--color-primary-accent);
+}
+
+.nodeTypeCardContent {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nodeTypeCardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.nodeTypeCardTitle {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.nodeTypeCardTag {
+  font-size: 9px;
+  font-weight: 600;
+  text-transform: none;
+  color: var(--color-text-secondary);
+  letter-spacing: 0;
+  padding: 1px 5px;
+  background: rgba(15, 23, 42, 0.07);
+  border-radius: 4px;
+}
+
+.nodeTypeCardDesc {
+  font-size: 11px;
+  color: var(--color-text-secondary);
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nodeTypeAddIcon {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  color: var(--color-text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.65;
+  transition: all 0.16s ease;
+  flex-shrink: 0;
+}
+
+.nodeTypeCard:hover .nodeTypeAddIcon {
+  opacity: 1;
+  color: var(--color-primary);
+  background: rgba(99, 102, 241, 0.08);
+}
+
+.nodeDrawerTip {
+  margin-top: auto;
+  padding: 12px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px dashed #e2e8f0;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.nodeDrawerTipIcon {
+  color: var(--color-primary);
+  margin-top: 1px;
+  flex-shrink: 0;
+}
+
+.nodeDrawerTipText {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+}
+
+/* ============================================
+   Node Config Drawer（右侧配置抽屉，与试运行抽屉互斥）
+   ============================================ */
+
+.nodeConfigDrawer {
+  position: relative;
+  flex-shrink: 0;
+  width: 440px;
+  overflow: hidden auto;
+  border-left: 1px solid var(--color-border);
+  background: #ffffff;
+  box-shadow: -16px 0 40px rgba(15, 23, 42, 0.06);
+  z-index: 15;
+  animation: configDrawerIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  outline: none;
+}
+
+.nodeConfigDrawer:focus-visible {
+  outline: 2px solid rgba(99, 102, 241, 0.4);
+  outline-offset: -2px;
+}
+
+/* fetch 节点宽版：配置与调试预览左右两栏 */
+.nodeConfigDrawerWide {
+  width: 1180px;
+}
+
+/* 调试结果 JSON 树（可收拢展开） */
+.jsonTreeCard {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: #f8fafc;
+  max-height: 420px;
+  overflow: auto;
+}
+
+.jsonTreeToolbar {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.jsonTreeToolbarBtn {
+  padding: 2px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: #fff;
+  color: #475569;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.jsonTreeToolbarBtn:hover {
+  border-color: #6366f1;
+  color: #6366f1;
+}
+
+.jsonTree {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+  line-height: 1.7;
+  text-align: left;
+}
+
+.jsonTreeRow {
+  padding: 0 2px;
+  white-space: nowrap;
+}
+
+.jsonTreeToggle {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 0 2px;
+  border: none;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.jsonTreeArrow {
+  display: inline-block;
+  width: 10px;
+  color: #94a3b8;
+  font-size: 10px;
+}
+
+.jsonTreeKey {
+  color: #6366f1;
+  font-weight: 600;
+}
+
+.jsonTreeString {
+  color: #059669;
+}
+
+.jsonTreeNumber {
+  color: #2563eb;
+}
+
+.jsonTreeBoolean {
+  color: #9333ea;
+}
+
+.jsonTreeNull {
+  color: #94a3b8;
+}
+
+.jsonTreeSummary {
+  color: #94a3b8;
+  font-size: 11px;
+}
+
+.jsonTreeIndent {
+  margin-left: 12px;
+  padding-left: 8px;
+  border-left: 1px dashed #cbd5e1;
+}
+
+@keyframes configDrawerIn {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* ============================================
+   Trial Drawer (Right Panel)
+   ============================================ */
+
+.trialDrawer {
+  position: relative;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-left: 1px solid var(--color-border);
+  background: #ffffff;
+  transition: width 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+  z-index: 15;
+}
+
+.trialDrawerOpen {
+  box-shadow: -16px 0 40px rgba(15, 23, 42, 0.06);
+}
+
+.trialDrawerClosed {
+  border-left-width: 0;
+}
+
+.trialDrawerInner {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 460px;
+  background: #ffffff;
+}
+
+.trialResizer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: col-resize;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.trialResizerBar {
+  width: 3px;
+  height: 36px;
+  border-radius: 999px;
+  background: transparent;
+  transition: background 0.16s ease;
+}
+
+.trialResizer:hover .trialResizerBar {
+  background: var(--color-primary);
+}
+
+.trialDrawerHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  height: 60px;
+  border-bottom: 1px solid var(--color-border);
+  background: #fafbfc;
+  flex-shrink: 0;
+}
+
+.trialTabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #f1f5f9;
+  padding: 4px;
+  border-radius: 10px;
+}
+
+.trialTab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.trialTab:hover {
+  color: var(--color-text);
+}
+
+.trialTabActive {
+  background: #ffffff;
+  color: var(--color-primary);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.trialTabIcon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.trialCloseBtn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: #ffffff;
+  color: var(--color-text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.trialCloseBtn:hover {
+  background: #fee2e2;
+  color: #b91c1c;
+  border-color: #fca5a5;
+}
+
+.trialDrawerBody {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 18px 20px;
+  background: #fcfdfe;
+  display: flex;
+  flex-direction: column;
+}
+
+.trialPane,
+.trialConfigPane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sourceResultItem {
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.sourceResultSummary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.sourceResultSummary::-webkit-details-marker {
+  display: none;
+}
+
+.sourceResultSummary::before {
+  content: '▸';
+  color: #94a3b8;
+  font-size: 11px;
+}
+
+.sourceResultItem[open] > .sourceResultSummary::before {
+  content: '▾';
+}
+
+.sourceResultName {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.sourceResultMeta {
+  font-size: 11px;
+  color: #64748b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 目标参数绑定卡片 */
+.bindingCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: #f8fafc;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+}
+
+.bindingCardHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bindingCardKey {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.bindingCardType {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #475569;
+  font-size: 10.5px;
+  font-weight: 650;
+  text-transform: none;
+}
+
+.bindingRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 取数结果栏：本次调试使用的入参值 */
+.debugParamsBox {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px dashed var(--color-border);
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.debugParamsTitle {
+  font-size: 11px;
+  font-weight: 700;
+  color: #475569;
+}
+
+.debugParamsItem {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  color: #64748b;
+}
+
+.debugParamsKey {
+  color: #6366f1;
+  font-weight: 600;
+}
+
+.debugParamsValue {
+  color: #0f766e;
+  word-break: break-all;
+}
+
+.debugParamsDefault {
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  font-family: var(--font-sans);
+  font-size: 10px;
+  color: #94a3b8;
+}
+
+/* 一键美化下方的缩略节点链路：紧凑列表（悬停行显示删除按钮），最多展示 10 个节点，超出滚动。
+   头部常驻可收拢/展开；展开时列表如抽屉般从头下拉出，头部位置不动。 */
+.chainBreadcrumb {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: max-content;
+  min-width: 168px;
+  max-width: 200px;
+  padding: 4px;
+  background: #ffffff;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+}
+
+/* 链路头部：标题 + 节点数 + 收拢/展开按钮，始终可见 */
+.chainHeader {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  flex: none;
+  background: transparent;
+  border: none;
+  width: 100%;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-text-secondary);
+}
+
+.chainHeader:hover {
+  background: #f1f5f9;
+}
+
+.chainHeaderTitle {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chainHeaderChevron {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #94a3b8;
+  transform: rotate(90deg);
+  transition: transform 0.18s ease;
+  flex: none;
+}
+
+.chainHeaderChevronOpen {
+  transform: rotate(-90deg);
+}
+
+/* 抽屉式列表体：展开时向下拉出 */
+.chainList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 2px;
+  max-height: 338px;
+  overflow-y: auto;
+  padding: 2px 2px 4px;
+  scrollbar-width: thin;
+}
+
+/* INPUT / OUTPUT 端点行 */
+.chainEndpointRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  flex: none;
+}
+
+.chainEndpointDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #10b981;
+  flex: none;
+}
+
+.chainEndpointDotOutput {
+  background: #8b5cf6;
+}
+
+.chainEndpointText {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0;
+  color: var(--color-text-muted);
+}
+
+/* 节点行：左侧类型色点 + 名称，hover 变浅底并露出删除按钮 */
+.chainRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  cursor: grab;
+  flex: none;
+}
+
+.chainRow:hover {
+  background: #f1f5f9;
+}
+
+.chainRow:active {
+  cursor: grabbing;
+}
+
+.chainDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 3px;
+  background: #94a3b8;
+  flex: none;
+}
+
+.chainDotFilter { background: #059669; }
+.chainDotMap { background: #2563eb; }
+.chainDotCompute { background: #d97706; }
+.chainDotSort { background: #7c3aed; }
+.chainDotFetch { background: #0369a1; }
+
+.chainRowLabel {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.chainChipDragging {
+  opacity: 0.4;
+}
+
+/* 删除按钮：仅悬停该行时出现 */
+.chainRow .chainChipDelete {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.chainRow:hover .chainChipDelete {
+  opacity: 1;
+}
+
+.chainChipDelete:hover {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+/* 拖动排序时的插入位置指示线 */
+.chainDropLine {
+  height: 2px;
+  border-radius: 2px;
+  background: #6366f1;
+  margin: 0 6px;
+  flex: none;
+}
+
+.diffToggleBtn {
+  padding: 4px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: #ffffff;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.diffToggleBtn:hover:not(:disabled) {
+  border-color: #6366f1;
+  color: #6366f1;
+}
+
+.diffToggleBtnActive {
+  background: #eef2ff;
+  border-color: #6366f1;
+  color: #4338ca;
+}
+
+.diffToggleBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 原始输出 / 编排后输出的并排差异对照 */
+.jsonDiff {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.jsonDiffLegend {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.jsonDiffLegendItem {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.jsonDiffColumns {
+  flex: 1;
+  min-height: 240px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.jsonDiffColumn {
+  margin: 0;
+  padding: 8px 0;
+  overflow: auto;
+  background: #ffffff;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.jsonDiffLine {
+  display: flex;
+  gap: 6px;
+  padding: 0 12px;
+  white-space: pre;
+  color: #1e293b;
+}
+
+.jsonDiffMark {
+  width: 10px;
+  flex: none;
+  font-weight: 600;
+}
+
+.jsonDiffLine.jsonDiffAdded {
+  background: #f0fdf4;
+  color: #166534;
+}
+
+.jsonDiffLine.jsonDiffRemoved {
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.trialOutputPre {
+  margin: 0;
+  flex: 1;
+  min-height: 0;
+  padding: 14px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #1e293b;
+  background: #ffffff;
+  overflow: auto;
+  white-space: pre;
+  word-break: normal;
+}
+
+.trialCardSection {
+  background: #ffffff;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  padding: 16px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.trialCardSectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.trialCardSectionTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.trialParamCount {
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+.trialEmptyParams {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px dashed #e2e8f0;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+.trialParamsGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.trialParamField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.trialParamFieldLabel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.trialParamKey {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.trialParamType {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: none;
+  color: var(--color-text-muted);
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.05);
+}
+
+.trialParamInput {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: #ffffff;
+  font-size: 13px;
+  outline: none;
+  transition: all 0.16s ease;
+}
+
+.trialParamInput:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+}
+
+.trialRunBar {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.trialExecuteBtn {
+  width: 100%;
+  height: 40px;
+  border-radius: 10px;
+  border: 0;
+  background: var(--color-primary);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  box-shadow: none;
+  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.trialExecuteBtn:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+}
+
+.trialExecuteBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.trialExecuteBtn.running {
+  background: var(--color-primary-accent);
+}
+
+.trialErrorBox {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* ============================================
+   Trace Timeline (Observability Graph)
+   ============================================ */
+
+.traceTimeline {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.traceSummaryBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid var(--color-border);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.02);
+}
+
+.traceSummaryLeft {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.traceSummaryChip {
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: #f1f5f9;
+  font-size: 11px;
+  color: #475569;
+}
+
+.traceSummaryChip strong {
+  color: #0f172a;
+}
+
+.traceSummaryChipAccent {
+  background: rgba(99, 102, 241, 0.1);
+  color: var(--color-primary);
+}
+
+.traceSummaryChipAccent strong {
+  color: var(--color-primary);
+}
+
+.traceSummaryText {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.traceToggleAllBtn {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-primary);
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 6px;
+  transition: background 0.16s ease;
+}
+
+.traceToggleAllBtn:hover {
+  background: rgba(99, 102, 241, 0.08);
+}
+
+.traceStepList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.traceStep {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: 10px;
+  position: relative;
+}
+
+.traceRail {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+
+.traceRail::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #e2e8f0;
+}
+
+.traceDot {
+  position: relative;
+  z-index: 2;
+  width: 14px;
+  height: 14px;
+  margin-top: 14px;
+  border-radius: 999px;
+  background: var(--color-primary);
+  border: 3px solid #ffffff;
+  box-shadow: 0 0 0 1px rgba(99, 102, 241, 0.35);
+}
+
+.traceStep.unchanged .traceDot {
+  background: #94a3b8;
+  box-shadow: 0 0 0 1px rgba(148, 163, 184, 0.3);
+}
+
+.traceStep.empty .traceDot {
+  background: #f59e0b;
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.35);
+}
+
+.traceStep.pending .traceDot {
+  background: #cbd5e1;
+  box-shadow: none;
+}
+
+.traceCardOuter {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.traceCard {
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--color-border);
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 12px 14px;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  position: relative;
+  transition: all 0.18s ease;
+}
+
+.traceCard:hover {
+  border-color: rgba(99, 102, 241, 0.3);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+}
+
+.traceCardTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-right: 20px;
+}
+
+.traceCardTitleWrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.traceTypeTag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 5px;
+  text-transform: none;
+}
+
+/* 节点类型色与 nodeTypeTag 保持同类型同色，画布卡片 / 轨迹时间线 / 配置面板一致 */
+.traceTypeTag.filter { background: rgba(16, 185, 129, 0.1); color: #059669; }
+.traceTypeTag.map { background: rgba(59, 130, 246, 0.1); color: #2563eb; }
+.traceTypeTag.compute { background: rgba(245, 158, 11, 0.1); color: #d97706; }
+.traceTypeTag.sort { background: rgba(139, 92, 246, 0.1); color: #7c3aed; }
+.traceTypeTag.fetch { background: rgba(14, 165, 233, 0.12); color: #0369a1; }
+.traceTypeTag.join { background: rgba(244, 63, 94, 0.1); color: #e11d48; }
+.traceTypeTag.output { background: rgba(13, 148, 136, 0.12); color: #0f766e; }
+
+.traceCardTitle {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.traceStatusBadge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.traceStatusBadge.changed {
+  background: rgba(34, 197, 94, 0.12);
+  color: #15803d;
+}
+
+.traceStatusBadge.unchanged {
+  background: rgba(148, 163, 184, 0.12);
+  color: #475569;
+}
+
+.traceStatusBadge.empty {
+  background: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+}
+
+.traceStatusBadge.pending {
+  background: rgba(203, 213, 225, 0.4);
+  color: #64748b;
+}
+
+.traceSummary {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  line-height: 1.4;
+  padding-right: 20px;
+}
+
+.traceMetrics {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.traceMetricChip {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: #f8fafc;
+  color: #475569;
+  border: 1px solid #e2e8f0;
+}
+
+.traceCardArrow {
+  position: absolute;
+  right: 12px;
+  top: 14px;
+  color: var(--color-text-muted);
+}
+
+.traceDetail {
+  margin-top: 6px;
+  margin-bottom: 6px;
+  padding: 14px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid rgba(99, 102, 241, 0.2);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+}
+
+.traceDetailTabs {
+  display: flex;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #f1f5f9;
+  margin-bottom: 12px;
+}
+
+.traceDetailTab {
+  padding: 5px 12px;
+  border-radius: 6px;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.traceDetailTab:hover {
+  background: #f8fafc;
+  color: var(--color-text);
+}
+
+.traceDetailTab.active {
+  background: rgba(99, 102, 241, 0.1);
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+.traceDiffList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.traceDiffEmpty {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  padding: 8px 0;
+  text-align: center;
+}
+
+.traceAdded,
+.traceRemoved,
+.traceChanged {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.traceAdded {
+  background: #f0fdf4;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+}
+
+.traceRemoved {
+  background: #fef2f2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+}
+
+.traceChanged {
+  background: #eff6ff;
+  color: #1e40af;
+  border: 1px solid #bfdbfe;
+  flex-wrap: wrap;
+}
+
+.diffPrefix {
+  font-weight: 600;
+  width: 12px;
+}
+
+.diffTag {
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.06);
+  font-family: sans-serif;
+  font-weight: 600;
+}
+
+.diffVals {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-size: 11px;
+}
+
+.diffValBefore {
+  color: #991b1b;
+  text-decoration: line-through;
+}
+
+.diffArrow {
+  opacity: 0.5;
+}
+
+.diffValAfter {
+  color: #166534;
+  font-weight: 700;
+}
+
+.traceJsonPair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.traceJsonWrapper {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #fafbfc;
+  display: flex;
+  flex-direction: column;
+}
+
+.traceJsonHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: #f1f5f9;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.traceJsonTitle {
+  font-size: 11px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.traceJsonActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.traceJsonLines {
+  font-size: 10px;
+  color: var(--color-text-muted);
+}
+
+.traceCopyBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #475569;
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.traceCopyBtn:hover {
+  background: #f8fafc;
+  color: var(--color-text);
+}
+
+.traceJson {
+  margin: 0;
+  max-height: 280px;
+  overflow: auto;
+  padding: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-all;
+  color: #1e293b;
+}
+
+.traceMore {
+  border: 0;
+  background: #f1f5f9;
+  color: var(--color-primary);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 6px;
+  text-align: center;
+  cursor: pointer;
+  border-top: 1px solid #e2e8f0;
+  transition: background 0.16s ease;
+}
+
+.traceMore:hover {
+  background: #e2e8f0;
+}
+
+/* ============================================
+   Chat Floating Bubble
+   ============================================ */
+
+.chatBubble {
+  position: fixed;
+  z-index: 50;
+  width: 56px;
+  height: 56px;
+  border: 0;
+  border-radius: 999px;
+  color: white;
+  cursor: grab;
+  background: var(--color-primary-accent);
+  box-shadow: var(--shadow-md);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s ease;
+}
+
+.chatBubble:hover {
+  background: var(--color-primary);
+  box-shadow: var(--shadow-lg);
+}
+
+.chatBubbleBusy { opacity: 0.7; }
+.chatBubbleDot { position: absolute; top: 8px; right: 8px; width: 10px; height: 10px; border-radius: 999px; background: #ef4444; }
+.chatFloat {
+  position: fixed;
+  z-index: 55;
+  filter: drop-shadow(0 24px 48px rgba(15, 23, 42, 0.22));
+}
+
+.chatPanelFloating {
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: #ffffff;
+  animation: floatChatIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.chatPanelFloating .chatPanelHeader {
+  flex-direction: column;
+  align-items: stretch;
+  flex-shrink: 0;
+  padding: 14px;
+  gap: 10px;
+}
+
+.chatPanelFloating .chatPanelTitle,
+.chatPanelFloating .chatPanelDesc {
+  max-width: none;
+  white-space: normal;
+  word-break: normal;
+}
+
+.chatPanelFloating .chatHeaderActions {
+  width: auto;
+  justify-content: flex-start;
+}
+
+.chatPanelFloating .chatModelBtn {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.chatPanelFloating .chatComposerFooter,
+.chatPanelFloating .chatComposerActions {
+  flex-direction: row;
+  align-items: center;
+  width: auto;
+}
+
+.chatPanelFloating .chatFixBtn,
+.chatPanelFloating .chatSendBtn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.chatPanelFloating .chatComposerHint {
+  flex: 1;
+  min-width: 0;
+}
+
+/* --- Trial Drawer Config Pane --- */
+.trialConfigPane {
+  flex: 1;
+  min-height: 0;
+}
+
+.trialConfigPane .trialOutputPre {
+  flex: 1;
+  min-height: 0;
+}
+
+.trialConfigHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background: #ffffff;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+}
+
+.trialConfigTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.trialConfigCount {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(99, 102, 241, 0.1);
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+@media (max-width: 900px) {.traceJsonPair, .trialParamsGrid { grid-template-columns: 1fr; }}
+
+@media (max-width: 760px) {
+  .workspaceTopBar { padding: 10px 12px; }
+  .topBarLeft { flex-wrap: wrap; gap: 10px; }
+  .topBarTitle { font-size: 14px; }
+  .topBarRight { gap: 6px; padding-bottom: 0; }
+  .workspaceBody { flex-direction: column; }
+  .nodeDrawer { width: 100%; height: auto; border-right: 0; border-bottom: 1px solid var(--color-border); }
+  .nodeDrawerHeader { height: 40px; padding: 6px 12px; }
+  .nodeDrawerBody { display: block; padding: 8px; }
+  .nodeDrawerSectionLabel { margin-bottom: 6px; }
+  .nodeTypeList { flex-direction: row; gap: 6px; overflow-x: auto; }
+  .nodeTypeList .nodeTypeCard { flex: 0 0 180px; border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 8px; }
+  .nodeTypeRail { flex-direction: row; justify-content: center; }
+  .nodeDrawerTip { display: none; }
+  .canvasArea { min-height: 0; }
+  .nodeConfigDrawer { position: absolute; inset: 0; width: 100%; max-width: 100%; }
+  .configFooter > button:last-child { margin-right: 64px; }
+  .trialDrawerClosed { display: none; }
+  .trialDrawerOpen { position: absolute; inset: 0; width: 100% !important; }
+  .trialDrawerInner { min-width: 0; }
+  .trialDrawerBody { padding-bottom: 80px; }
+  .trialDrawerHeader { height: auto; padding: 10px; gap: 6px; }
+  .trialTab { padding: 6px 8px; font-size: 11px; }
+  .trialResizer { display: none; }
+  .flowEmptyHint { width: calc(100% - 96px); padding: 8px; bottom: 12px; font-size: 12px; }
+  .flowSideStack { top: 8px; right: 8px; }
+  .flowMiniMap { max-width: 120px; max-height: 80px; }
+  .chatPanelFloating .chatContextBar { padding: 8px 14px 0; flex-shrink: 0; }
+  .chatPanelFloating .chatContextBar span { border: 0; background: transparent; padding: 0; min-height: 20px; font-weight: 500; }
+  .chatPanelFloating .chatSuggestionRow { flex-wrap: nowrap; overflow-x: auto; flex-shrink: 0; padding: 8px 14px; }
+  .chatPanelFloating .chatSuggestionBtn { flex-shrink: 0; border-radius: var(--radius-md); }
+  .chatPanelFloating .chatComposer { padding: 12px 14px; flex-shrink: 0; }
+  .chatPanelFloating .chatComposerFooter { align-items: flex-start; flex-direction: column; gap: 8px; }
+  .chatPanelFloating .chatComposerActions { flex-wrap: wrap; width: 100%; }
+}
+
+/* ---------- 工作流内 · 历史编排版本面板 ---------- */
+
+.versionPanel {
+  position: absolute;
+  top: 64px;
+  right: 20px;
+  bottom: 20px;
+  width: 340px;
+  z-index: 60;
+  background: #ffffff;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xl);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.versionPanelHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.versionPanelHead strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.versionPanelClose {
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: var(--color-text-muted);
+  padding: 4px;
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+}
+
+.versionPanelClose:hover {
+  color: var(--color-text);
+  background: var(--color-bg-hover);
+}
+
+.versionPanelHint {
+  margin: 0;
+  padding: 10px 16px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg-subtle);
+}
+
+.versionPanelEmpty {
+  margin: 0;
+  padding: 28px 16px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+}
+
+.versionPanelRow {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.versionPanelRow:last-child {
+  border-bottom: none;
+}
+
+.versionPanelRowActive {
+  background: rgba(16, 185, 129, 0.05);
+}
+
+.versionPanelRowTop {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.versionPanelNo {
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.versionPanelBadgeActive {
+  padding: 1px 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-success-soft);
+  color: var(--color-success);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.versionPanelBadgeLatest {
+  padding: 1px 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-info-soft, #eff6ff);
+  color: var(--color-info, #3b82f6);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.versionPanelRowMain {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.versionPanelComment {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1;
+}
+
+.versionPanelTime {
+  font-size: 11px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.versionPanelPreviewBtn {
+  align-self: flex-start;
+  padding: 3px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.versionPanelPreviewBtn:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+/* ---------- 历史版本画布预览（只读覆盖层） ---------- */
+
+.versionPreviewOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 80;
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+}
+
+.versionPreviewBanner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 12px 20px;
+  background: #0f172a;
+  color: #e2e8f0;
+  flex-shrink: 0;
+}
+
+.versionPreviewTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.versionPreviewHint {
+  font-size: 12px;
+  color: #94a3b8;
+  flex: 1;
+  min-width: 200px;
+}
+
+.versionPreviewActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.versionPreviewBtn {
+  padding: 6px 16px;
+  border: 1px solid rgba(226, 232, 240, 0.4);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: #e2e8f0;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.versionPreviewBtn:hover:not(:disabled) {
+  background: rgba(226, 232, 240, 0.12);
+}
+
+.versionPreviewBtn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.versionPreviewCanvas {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.versionPreviewDebug {
+  flex-shrink: 0;
+  max-height: 45%;
+  overflow: auto;
+  border-top: 1px solid var(--color-border);
+  background: #ffffff;
+  padding: 14px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.versionPreviewDebugText {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+}
+
+.versionPreviewDebugError {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--color-danger);
+}
+
+.versionPreviewDebugHead {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
+}

@@ -1,0 +1,748 @@
+.workspace {
+  display: flex;
+  height: 100%;
+  gap: 16px;
+  overflow: hidden;
+}
+
+.sidebar {
+  width: 288px;
+  background: white;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+
+.sidebarHeader {
+  padding: 16px;
+  border-bottom: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sidebarTitle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 600;
+  font-size: 16px;
+  letter-spacing: 0;
+}
+
+.apiList {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 0;
+}
+
+.apiItem {
+  padding: 10px 16px;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.apiItem:hover {
+  background: var(--color-bg-subtle);
+}
+
+.apiItem.active {
+  background: var(--color-bg-subtle);
+  border-right: 3px solid var(--color-primary);
+}
+
+.mainPanel {
+  flex: 1;
+  background: white;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: var(--shadow-md);
+}
+
+.editorBody {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.emptyCenter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--color-text-muted);
+  font-size: 14px;
+  flex-direction: column;
+  gap: 12px;
+  text-align: center;
+  padding: 40px;
+}
+
+.redisToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.redisStatusBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  font-weight: 700;
+  border: 1px solid var(--color-border);
+  white-space: nowrap;
+}
+
+.redisStatusEnabled {
+  color: var(--color-success);
+  background: color-mix(in srgb, var(--color-success) 10%, white);
+  border-color: color-mix(in srgb, var(--color-success) 24%, var(--color-border));
+}
+
+.redisStatusDisabled {
+  color: var(--color-text-muted);
+  background: var(--color-bg-subtle);
+}
+
+.redisEmptyState {
+  display: flex;
+  gap: 14px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+  border-radius: var(--radius-lg);
+  border: 1px dashed color-mix(in srgb, var(--color-warning) 35%, var(--color-border));
+  background: color-mix(in srgb, var(--color-warning) 8%, white);
+}
+
+.redisEmptyIcon {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  color: var(--color-warning);
+  background: color-mix(in srgb, var(--color-warning) 16%, white);
+  flex-shrink: 0;
+}
+
+.redisEmptyContent {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  line-height: 1.6;
+}
+
+.redisConfigGrid {
+  display: grid;
+  grid-template-columns: 1.35fr 0.8fr;
+  gap: 16px;
+}
+
+.redisRuleEditor {
+  min-height: 104px;
+  resize: vertical;
+  padding-top: 12px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.redisRuleHints {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.redisExpireHint {
+  margin-top: 10px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+@media (max-width: 1100px) {
+
+  .redisConfigGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ============ 列表区 ============ */
+
+.listGroupHeader {
+  padding: 8px 16px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  background: var(--color-bg-subtle);
+  text-transform: none;
+  letter-spacing: 0;
+  margin: 4px 8px 2px;
+  border-radius: var(--radius-md);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.listItem {
+  padding: 10px 16px 11px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--color-bg-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  border-left: 2px solid transparent;
+  transition: background var(--transition-fast), border-left-color var(--transition-fast);
+}
+
+.listItem:hover {
+  background: var(--color-bg-subtle);
+}
+
+.listItem.active {
+  background: color-mix(in srgb, var(--color-primary-accent) 6%, white);
+  border-left-color: var(--color-primary-accent);
+}
+
+.listItemTop {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.listMethodBadge {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  padding: 2px 6px;
+  border-radius: 4px;
+  line-height: 1.2;
+  flex-shrink: 0;
+}
+
+.listMethodBadge.get { background: var(--color-success-soft); color: var(--color-success); }
+.listMethodBadge.post { background: var(--color-info-soft); color: var(--color-info); }
+.listMethodBadge.put { background: var(--color-warning-soft); color: var(--color-warning); }
+.listMethodBadge.delete { background: var(--color-danger-soft); color: var(--color-danger); }
+.listMethodBadge.patch { background: color-mix(in srgb, var(--color-info) 10%, white); color: var(--color-info); }
+
+.listItemName {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.listItemPath {
+  font-size: 11px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--font-mono);
+  padding-left: 2px;
+}
+
+.listEmpty {
+  padding: 48px 24px;
+  text-align: center;
+  color: var(--color-text-muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.listEmptyText {
+  font-size: 13px;
+}
+
+.listEmptyHint {
+  font-size: 11.5px;
+  line-height: 1.6;
+  max-width: 220px;
+  opacity: 0.75;
+}
+
+/* ============ 编辑器主体 ============ */
+
+.editorShell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* 编辑页头：两行结构——第一行标识（名称/版本簇/分组/描述），第二行 tab 导航 + 操作按钮 */
+.editorHeader {
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  background: white;
+}
+
+.dirtyIndicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--color-warning);
+  padding: 3px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--color-warning-soft);
+  white-space: nowrap;
+}
+
+.dirtyDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.editorHeaderActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+/* ============ 执行条 ============ */
+
+.requestBar {
+  padding: 14px 24px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg-subtle);
+}
+
+.requestBarInner {
+  display: flex;
+  gap: 12px;
+  max-width: 1000px;
+}
+
+.requestBarInput {
+  display: flex;
+  flex: 1;
+  background: white;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.requestBarInput:focus-within {
+  border-color: var(--color-primary-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary-accent) 12%, transparent);
+}
+
+.routePrefix {
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  height: 42px;
+  border-right: 1px solid var(--color-border);
+  background: var(--color-bg-subtle);
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.requestPathInput {
+  flex: 1;
+  border: none;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  height: 42px;
+}
+
+.requestPathInput:focus {
+  outline: none;
+}
+
+/* ============ 响应面板 ============ */
+
+.responsePanel {
+  flex: 1;
+  background: var(--color-bg-subtle);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.responseHeader {
+  padding: 14px 24px;
+  border-bottom: 1px solid var(--color-border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: white;
+  gap: 12px;
+}
+
+.responseStats {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+}
+
+.responseStat {
+  display: flex;
+  flex-direction: column;
+}
+
+.responseStatLabel {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  text-transform: none;
+  letter-spacing: 0;
+  margin-bottom: 3px;
+}
+
+.responseStatValue {
+  font-size: 14px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.responseStatOk {
+  color: var(--color-success);
+}
+
+.responseStatErr {
+  color: var(--color-danger);
+}
+
+.responseStatDivider {
+  width: 1px;
+  height: 26px;
+  background: var(--color-border);
+  align-self: center;
+}
+
+.responseBody {
+  flex: 1;
+  padding: 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ssrfHint {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fff7ed;
+  color: #9a3412;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.responseBodyCard {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 320px;
+}
+
+.responseBodyTitle {
+  padding: 8px 16px;
+  background: var(--color-bg-subtle);
+  border-bottom: 1px solid var(--color-border);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--color-text-muted);
+  text-transform: none;
+  letter-spacing: 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+
+/* ============ 表单卡片行 ============ */
+
+.paramRow {
+  display: grid;
+  grid-template-columns: 1.4fr 118px 1.1fr 1.8fr 34px;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  background: var(--color-bg-subtle);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+}
+
+.paramRowEmpty {
+  padding: 28px;
+  text-align: center;
+  background: var(--color-bg-subtle);
+  border-radius: var(--radius-lg);
+  color: var(--color-text-muted);
+  font-size: 13px;
+  border: 1px dashed var(--color-border);
+}
+
+.bindingRow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  background: white;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  transition: border-color var(--transition-fast);
+}
+
+.bindingRow:hover {
+  border-color: color-mix(in srgb, var(--color-primary-accent) 30%, var(--color-border));
+}
+
+.bindingRowLeft {
+  flex: 1;
+  min-width: 0;
+}
+
+.bindingRowKey {
+  font-size: 13px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+}
+
+.bindingRowSub {
+  font-size: 11px;
+  color: var(--color-text-muted);
+  margin-top: 2px;
+}
+
+.bindingRowRight {
+  flex: 2;
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sectionCard {
+  padding: 24px;
+  margin-bottom: 24px;
+}
+
+.basicCard {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.basicHead {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.basicTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text);
+}
+
+.basicTitle h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0;
+}
+
+.basicTitle svg {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.basicLead {
+  margin: 0;
+  padding-left: 24px;
+  max-width: none;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--color-text-muted);
+}
+
+.basicFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.basicFieldWide {
+  grid-column: 1 / -1;
+}
+
+.basicField label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  color: var(--color-text-secondary);
+}
+
+@media (max-width: 720px) {
+  .basicFields {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.panelScroll {
+  padding: 24px;
+}
+
+/* ============ spinner（替代内联 keyframes 注入） ============ */
+
+.spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid white;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ============ 删除确认对话框 ============ */
+
+.confirmOverlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.2);
+  padding: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 12010;
+  animation: fadeIn 0.15s ease-out;
+}
+
+.confirmCard {
+  width: min(400px, 100%);
+  background: white;
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-xl);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.confirmTitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.confirmTitleIcon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+  flex-shrink: 0;
+}
+
+.confirmMessage {
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--color-text-secondary);
+  padding-left: 44px;
+}
+
+.confirmActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (max-width: 1100px) {
+  .paramRow {
+    grid-template-columns: 1.2fr 110px 1fr 34px;
+  }
+
+  .paramRow .descCol {
+    display: none;
+  }
+}
+
+
+/* 头部居中 tabs：内容自适应宽 + 36px 轨道（.tab 压到 28px 适配） */
+.tabsHead {
+  width: auto;
+}
+
+.tabsHead :global(.tab) {
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 14px;
+}
+
+@media (max-width: 760px) {
+  .workspace { flex-direction: column; height: auto; overflow: visible; }
+  .sidebar { width: 100%; max-height: 300px; flex-shrink: 0; }
+  .mainPanel { min-height: 480px; overflow: visible; }
+}

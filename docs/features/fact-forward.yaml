@@ -1,0 +1,599 @@
+# API 编排（Forward）模块功能事实表
+# 证据三栏独立：source_evidence（源码推断）/ runtime_observations（运行观察）/ business_confirmations（业务确认），不互充。
+# 基线无 git，以扫描日期 + 文件路径 + symbol 定位；行号仅辅助、可能漂移。
+# 跨模块共享规则以「shared rule：see F-XXX-*」引用，不展开。
+
+module: forward
+module_title: API 编排（转发 & 高级编排）
+baseline: 2026-11-07 扫描；本工作区无 git/SVN，证据以「文件路径 + symbol」定位，行号辅助。
+
+features:
+
+  - feature_id: F-FWD-LIST
+    name: API 编排列表查询
+    module: forward
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/api-forward"]
+      ui_entry: 侧边栏「接口开发 → API 编排」；列表页含「三步完成：定义入参→绑定目标→高级编排」引导文案、分组与条目
+      evidence:
+        - file: frontend/src/app/api-forward/page.tsx
+          symbol: page
+          note: GET /api/forwards 渲染转发接口列表；页头「草稿/已发布」标记 +「发布」入口
+    backend:
+      apis: ["GET /api/forwards"]
+      permission: 会话（security/SessionFilter.java#doFilterInternal，/api/** 需有效会话 Cookie）
+      rules:
+        - 列表走 RouteCache 全量缓存转 ForwardSummary，增删改后 evict（backend/src/main/java/com/xinsd/apiforge/module/forward/ForwardService.java#list / routeCache 构造器）
+      states: []
+      exceptions:
+        - "401 未登录（SessionFilter /api/** 口径，同 F-DBAPI-LIST）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/forward/ForwardController.java
+          symbol: ForwardController#list（GET /api/forwards）
+          note: 只读
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/forward.md"]
+    related_test_cases: []
+    runtime_observations:
+      - environment: 本机隔离环境 backend 8080 + frontend 3000（2026-11-07）
+        role: 匿名会话（登录未启用模式）
+        data: 本机开发库既有数据
+        actions: 浏览器走查访问 /api-forward 列表页
+        observed_result: 页面正常渲染，三步引导文案、分组与条目可见，无白屏/报错
+        evidence_paths: ["docs/evidence/shots-20261107/04-api-forward.png"]
+        execution_status: 通过（走查级，非全功能回归；仅浏览类证据）
+    business_confirmations: []
+
+  - feature_id: F-FWD-CREATE
+    name: 创建编排（转发配置）
+    module: forward
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/api-forward"]
+      ui_entry: /api-forward 新建；页面按「定义入参 → 绑定目标 → 高级编排」三步引导；目标下拉并行拉 GET /api/mocks、GET /api/api-client、GET /api/db-apis，流式 Mock 直接过滤（api-forward/page.tsx:940-952）
+      evidence:
+        - file: frontend/src/app/api-forward/page.tsx
+          symbol: page
+          note: POST /api/forwards；深链 ?edit=；未保存守卫
+    backend:
+      apis: ["POST /api/forwards"]
+      permission: 会话 + 服务层 SessionHolder.require() 双保险（ForwardService#create）
+      rules:
+        - 入参 ForwardRequest{name,apiGroup?,description?,method,path,customParams?,targetType,targetId,targetVersion?,paramBindings?,orchestration?,redisConfig?}，Controller present 只透传非空字段（backend/src/main/java/com/xinsd/apiforge/module/forward/ForwardController.java#present）
+        - 必填 name/path/method/targetType/targetId，缺则 400「Missing required fields」（ForwardService#validateOrThrow）
+        - 固定 targetVersion（仅 api-client/db-api 目标）时校验目标版本存在（ForwardService#validateOrThrow L1249-1255）
+        - 流式 Mock 禁入编排（保存期主目标拦截，5 处拦截点之一；shared rule：see F-FWD-EXECUTE / F-OFFICIAL-PUBLISH）（ForwardService#validateOrThrow L1257-1262）
+        - fetch 节点上限 MAX_FETCH_NODES=2，超过 400「数据源转发节点最多支持 2 个」（integration/OrchestrationEngine.java:43；ForwardService#validateOrThrow L1272-1277）
+        - redisConfig 校验（RedisConfigs.validate + enabled 时必须 redis 类型实例，400「请选择有效的 Redis 数据源」）；每个 fetch 节点 cache 同口径，错误前缀「转发节点结果缓存：」（L1263-1301）
+        - path 全局唯一：剥 /api-forward、/forward 前缀比较，冲突 400「接口路径 /api-forward<后缀> 已存在（<已有名称>），请修改后重试」（ForwardService#ensurePathAvailable/#normalizeRoutePath）；存储统一 normalizeRoutePath
+        - 新建 current_orchestration_version=0：未发布过版本 → 运行时按实时配置执行（ForwardService#create L113-114）
+        - 保存后 routeCache.evict()（create L120）
+      states: 新建（实时配置）→ 保存进 forwards 表 → 未发布状态运行时按实时配置执行
+      exceptions:
+        - "400 \"Missing required fields\""
+        - "400 \"流式接口暂不支持接入 API 编排（<接口名>）\"（接口名缺省时为「流式 Mock」，streamingBlockedMessage）"
+        - "400 \"数据源转发节点最多支持 2 个\""
+        - "400 \"请选择有效的 Redis 数据源\"（顶层缓存）/ \"转发节点结果缓存：<校验错误>\"、\"转发节点结果缓存需选择有效的 Redis 数据源\"（fetch 节点缓存）"
+        - "400 \"接口路径 /api-forward<后缀> 已存在（<已有名称>），请修改后重试\""
+        - 目标固定版本不存在时由 apiClientService.resolveRecord / dbApiService.resolveConfig 抛对应文案（原文未在证据文件引用，待核对）
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/forward/ForwardService.java
+          symbol: ForwardService#create / validateOrThrow / ensurePathAvailable / normalizeRoutePath / streamingBlockedMessage
+          note: 校验与唯一性；201 返回实体
+      no_ui_note: ""
+    gaps:
+      - method 仅做非空校验（validateOrThrow），后端无 GET/POST/PUT/DELETE 枚举白名单（对比 F-DBAPI-CREATE 的双拦截口径）；前端下拉仅提供 4 种方法。任意字符串 method 可保存
+      - 运行时匹配放行 method="*" 记录（ForwardService#find，与 F-DBAPI-RUNTIME 同款通配第二通道；保存侧若手工写入 method="*" 则运行时可被匹配）
+    requirement_ids: []
+    open_questions:
+      - method 是否需要后端枚举白名单与 "*" 通配封堵（同 DB API 疑点口径），待确认
+      - customParams/paramBindings 字段级业务语义无业务材料依据，待核对
+    related_manual_pages: ["docs/manual/forward.md"]
+    related_test_cases: ["TC-FWD-01", "TC-FWD-02", "TC-FWD-03", "TC-FWD-04", "TC-FWD-16", "TC-FWD-17"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-FWD-GET
+    name: 编排详情查询
+    module: forward
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/api-forward?edit=<id>"]
+      ui_entry: 列表条目点击进入编辑视图（深链 ?edit=）
+      evidence:
+        - file: frontend/src/app/api-forward/page.tsx
+          symbol: page
+          note: GET /api/forwards/{id} 加载编辑区
+    backend:
+      apis: ["GET /api/forwards/{id}"]
+      permission: 会话 + SessionHolder.require
+      rules: []
+      states: []
+      exceptions:
+        - "404 \"API Forward not found\"（ForwardService#require）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/forward/ForwardService.java
+          symbol: ForwardService#get / require
+          note: 只读
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/forward.md"]
+    related_test_cases: []
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-FWD-UPDATE
+    name: 更新编排
+    module: forward
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/api-forward?edit=<id>"]
+      ui_entry: 编辑视图保存（PUT /api/forwards/{id}）
+      evidence:
+        - file: frontend/src/app/api-forward/page.tsx
+          symbol: page
+          note: 保存走 PUT；脏状态签名对比 + 未保存守卫
+    backend:
+      apis: ["PUT|PATCH /api/forwards/{id}"]
+      permission: 会话 + SessionHolder.require
+      rules:
+        - 请求体为原始 Map：字段缺省=保留旧值，显式 null=清空（如 targetVersion 切回跟随最新；Controller 注释 L47，ForwardService#update 合并 toEntity(existing)+body）
+        - 合并后走同一 validateOrThrow / ensurePathAvailable 校验（排除自身）
+        - 目标/编排变更后清理该转发名下旧缓存：顶层 redisConfig + fetch 节点缓存逐节点 evict（ForwardService#update L142-144），避免 TTL 内「改了不生效」
+        - 保存后 routeCache.evict()
+      states: 已保存（实时配置）→ 更新（evict 后运行时路由与实时配置同步变化；若生效指针 >0，接口定义同步生效、编排设置仍按快照执行，见 F-FWD-RUNTIME）
+      exceptions:
+        - 同 F-FWD-CREATE 的 400 系列（合并后校验）
+        - "404 \"API Forward not found\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/forward/ForwardService.java
+          symbol: ForwardService#update
+          note: 部分更新语义（缺省保留/null 清空）
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/forward.md"]
+    related_test_cases: ["TC-FWD-05"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-FWD-DELETE
+    name: 删除编排
+    module: forward
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/api-forward"]
+      ui_entry: 列表条目删除按钮
+      evidence:
+        - file: frontend/src/app/api-forward/page.tsx
+          symbol: page
+          note: DELETE /api/forwards/{id}；删除前依赖确认弹层（依赖视图）
+    backend:
+      apis: ["DELETE /api/forwards/{id}"]
+      permission: 会话 + SessionHolder.require
+      rules:
+        - 删除保护 dependencyService.requireApiDeletable("forward", id)：被正式接口上架（sourceType=forward）、被其他编排引用（目标/fetch 节点）、被定时任务引用即 400「该资源正在被使用，无法删除。引用方：…（最多列 5 处）」（shared rule：see F-DEP-REPORT；backend/src/main/java/com/xinsd/apiforge/module/forward/ForwardService.java#delete L150；module/dependency/DependencyService.java#requireApiDeletable）
+        - 删除 forwards + forward_versions 全部版本（versionMapper.deleteByForward）+ 顶层/fetch 缓存 evict + routeCache.evict（delete L152-158）
+      states: 已保存/已发布 → 删除（含全部编排版本快照一并删除）
+      exceptions:
+        - "404 \"API Forward not found\"（require 缺失或 delete 0 行）"
+        - "400 \"该资源正在被使用，无法删除。引用方：<引用方列表>\"（删除保护，shared rule：see F-DEP-REPORT）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/forward/ForwardService.java
+          symbol: ForwardService#delete
+          note: 版本快照连带删除
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/forward.md"]
+    related_test_cases: ["TC-FWD-06"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-FWD-VERSIONS
+    name: 编排版本列表
+    module: forward
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/api-forward", "/official-api/[id]"]
+      ui_entry: /api-forward 版本 tab（VersionHistoryPanel）；正式接口详情「编排版本」tab（sourceType=forward 时复用）
+      evidence:
+        - file: frontend/src/app/api-forward/page.tsx
+          symbol: VersionHistoryPanel
+          note: GET /api/forwards/{id}/versions（可带 orchestrationOnly）
+        - file: frontend/src/app/official-api/[id]/page.tsx
+          symbol: page
+          note: 编排版本 tab 拉 GET /api/forwards/{sourceId}/versions
+    backend:
+      apis: ["GET /api/forwards/{id}/versions"]
+      permission: 会话 + SessionHolder.require
+      rules:
+        - 每条含 latest（最新版本）与 active（生效版本）标记（ForwardService#versionItem）
+        - query orchestrationOnly=true（默认 false）时编排内容无变化的发布版本折叠不显示（生效版本始终保留；注释声明首个保留版本必然展示，ForwardService#versions L195-216）
+      states: []
+      exceptions:
+        - "404 \"API Forward not found\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/forward/ForwardService.java
+          symbol: ForwardService#versions
+          note: 只读
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/forward.md"]
+    related_test_cases: ["TC-FWD-09"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-FWD-PUBLISH-VERSION
+    name: 发布编排版本（发布即生效）
+    module: forward
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/api-forward"]
+      ui_entry: 版本面板「发布」入口（页头「发布」按钮 / PublishVersionDialog 类面板）
+      evidence:
+        - file: frontend/src/app/api-forward/page.tsx
+          symbol: page
+          note: POST /api/forwards/{id}/versions；「编排内容需发布为新版本才对运行时生效」的页头语义
+    backend:
+      apis: ["POST /api/forwards/{id}/versions"]
+      permission: 会话 + SessionHolder.require
+      rules:
+        - 快照口径=编排设置 target/targetVersion/paramBindings/orchestration/redisConfig（orchestrationSettings），不含接口定义（method/path/customParams）与 id/时间戳（ForwardService#orchestrationSettings L362-372）
+        - 与最新版本编排设置内容相同（JSON 语义比较 ConfigSnapshots.sameJson）报 400「编排设置与最新版本 vN 完全相同，未生成新版本」（ForwardService#publishVersion L168-170）——注意与正式接口上架「内容相同静默不产生新版本」相反（shared rule：see F-OFFICIAL-PUBLISH，口径相反非共享）
+        - 发布即生效：forwards.current_orchestration_version 推进到新版本；新旧版本两侧清缓存（publishVersion L178-187）
+      states: 已保存编排设置 → vN 版本快照（forward_versions）+ 生效指针指向 vN → /api-forward 运行时按 vN 快照执行
+      exceptions:
+        - "400 \"编排设置与最新版本 v<N> 完全相同，未生成新版本\""
+        - "404 \"API Forward not found\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/forward/ForwardService.java
+          symbol: ForwardService#publishVersion
+          note: 插 forward_versions + 推进指针 + 双侧 evict
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions:
+      - comment 长度上限等业务约束无依据，待核对
+    related_manual_pages: ["docs/manual/forward.md"]
+    related_test_cases: ["TC-FWD-07", "TC-FWD-08"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-FWD-VERSION-GET
+    name: 编排版本详情查询
+    module: forward
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/api-forward", "/official-api/[id]"]
+      ui_entry: 版本面板查看/diff（VersionHistoryPanel、JsonDiffView）
+      evidence:
+        - file: frontend/src/app/api-forward/page.tsx
+          symbol: VersionHistoryPanel
+          note: GET /api/forwards/{id}/versions/{vid}（版本 diff/预览）
+    backend:
+      apis: ["GET /api/forwards/{id}/versions/{versionId}"]
+      permission: 会话（无 SessionHolder.require，ForwardController#version 直接透传）
+      rules:
+        - 返回含 config 快照（ForwardService#version）
+      states: []
+      exceptions:
+        - "404 \"版本不存在\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/forward/ForwardService.java
+          symbol: ForwardService#version
+          note: 只读
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/forward.md"]
+    related_test_cases: ["TC-FWD-07"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-FWD-ACTIVATE-VERSION
+    name: 切换生效版本（生效指针）
+    module: forward
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/api-forward", "/official-api/[id]"]
+      ui_entry: /api-forward VersionHistoryPanel；正式接口详情编排版本 tab 的回滚（只影响编排接口自身运行时，不影响正式接口冻结快照）
+      evidence:
+        - file: frontend/src/app/api-forward/page.tsx
+          symbol: VersionHistoryPanel
+          note: POST /api/forwards/{id}/versions/{vid}/activate
+    backend:
+      apis: ["POST /api/forwards/{id}/versions/{versionId}/activate"]
+      permission: 会话（无 SessionHolder.require）
+      rules:
+        - 只移动生效指针，编辑区（主表）配置不动（ForwardService#activateVersion L246-265）
+        - 已是生效版本直接返回不产生副作用
+        - 新旧版本两侧清缓存（activateVersion L262-263）
+      states: 生效指针 0/旧版本 → 指向目标版本（编辑区不动）
+      exceptions:
+        - "404 \"版本不存在\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/forward/ForwardService.java
+          symbol: ForwardService#activateVersion
+          note: 指针推进 + 双侧 evict
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/forward.md"]
+    related_test_cases: ["TC-FWD-10", "TC-FWD-21"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-FWD-RESTORE-VERSION
+    name: 版本还原到编辑区
+    module: forward
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/api-forward"]
+      ui_entry: VersionHistoryPanel 还原按钮（VersionHistoryPanel.tsx:310/316/440）
+      evidence:
+        - file: frontend/src/app/api-forward/page.tsx
+          symbol: VersionHistoryPanel
+          note: POST /api/forwards/{id}/versions/{vid}/restore
+    backend:
+      apis: ["POST /api/forwards/{id}/versions/{versionId}/restore"]
+      permission: 会话（无 SessionHolder.require）
+      rules:
+        - 历史版本编排设置写回主表编辑区（复用 update 的校验与缓存清理），生效指针不动（ForwardService#restoreVersion L267-275 → update）
+      states: 历史版本快照 → 主表实时配置更新（生效指针不变）
+      exceptions:
+        - "404 \"版本不存在\""
+        - 合并校验 400（路径冲突等，同 create 口径）
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/forward/ForwardService.java
+          symbol: ForwardService#restoreVersion
+          note: 不自动发布新版本
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions:
+      - 还原后是否应自动发布新版本，无业务依据，待核对
+    related_manual_pages: ["docs/manual/forward.md"]
+    related_test_cases: ["TC-FWD-11"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-FWD-VERSION-DELETE
+    name: 删除编排版本
+    module: forward
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/api-forward"]
+      ui_entry: 版本面板删除按钮
+      evidence:
+        - file: frontend/src/app/api-forward/page.tsx
+          symbol: VersionHistoryPanel
+          note: DELETE /api/forwards/{id}/versions/{vid}
+    backend:
+      apis: ["DELETE /api/forwards/{id}/versions/{versionId}"]
+      permission: 会话（无 SessionHolder.require）
+      rules:
+        - 生效版本不可删，400「生效版本不能删除；请先切换到其他版本再删除」（ForwardService#deleteVersion L238-240）
+        - 版本删除保护：被编排目标/fetch 节点固定（api-client/db-api targetVersion）或被定时任务固定（forward targetVersion）时 400（shared rule：see F-DEP-REPORT；deleteVersion → DependencyService#requireVersionDeletable）
+      states: 版本快照删除（生效指针语义上仍指向剩余版本或 0）
+      exceptions:
+        - "404 \"版本不存在\""
+        - "400 \"生效版本不能删除；请先切换到其他版本再删除\""
+        - "400 版本删除保护文案（DependencyService 逐引用方拼接，shared rule：see F-DEP-REPORT）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/forward/ForwardService.java
+          symbol: ForwardService#deleteVersion
+          note: 删 forward_versions 单条
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/forward.md"]
+    related_test_cases: ["TC-FWD-12"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-FWD-EXECUTE
+    name: 调试执行编排（试运行）
+    module: forward
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/api-forward", "/official-api/[id]"]
+      ui_entry: /api-forward 运行调试面板（结果信封里 data 才是调用方收到的内容）；正式接口详情「版本试运行」用冻结快照经同一端点执行
+      evidence:
+        - file: frontend/src/app/api-forward/page.tsx
+          symbol: page
+          note: POST /api/forwards/execute；页内提示「出站调试只放行平台自身 /mock 地址与公网地址」（api-forward/page.tsx:1373，SSRF 实际约束在后端，shared rule：see F-PROXY-TRIAL）
+        - file: frontend/src/app/official-api/[id]/page.tsx
+          symbol: page
+          note: 版本试运行（预览口径，不读写线上缓存、不计统计）
+    backend:
+      apis: ["POST /api/forwards/execute"]
+      permission: 会话 + SessionHolder.require
+      rules:
+        - 入参 {forwardConfig, runParams}；调试缓存隔离：forwardConfig.id 非空且非 "preview" 时改写为 "preview:{id}"，预览数据不写/不读 runtime 缓存（ownerId 作用域隔离，backend/src/main/java/com/xinsd/apiforge/module/forward/ForwardController.java#execute L90-105）
+        - 执行统一走 executeRuntime：db-api 目标执行 SQL（未冻结时按 targetVersion 解析：固定→该版本快照/否则最新已发布/实时）；mock/api-client 目标发真实出站请求（OutboundHttpClient#sendTrial，SSRF 守卫内）
+        - 结果缓存写 {status,headers,data} 最终信封，命中直接短路返回（executeRuntime L523-550）
+        - 流式 mock 目标运行期再拦两道：快照分支（isStream 快照 400，L608-611）与实时分支（L621-626）——与保存期 2 处、上架期 1 处合计 5 处拦截点（shared rule：see F-OFFICIAL-PUBLISH 上架期拦截）
+      states: []
+      exceptions:
+        - "400 \"流式接口暂不支持接入 API 编排（<接口名>）\"（运行期快照/实时分支）"
+        - "IllegalArgumentException \"Target Mock API not found\"（实时分支目标缺失）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/forward/ForwardService.java
+          symbol: ForwardService#execute / executeRuntime
+          note: 调试链路与 /api-forward 运行时、/open 正式接口共用 executeRuntime 漏斗（trace/parentSeq 参数可选）
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions:
+      - preview:{id} 作用域缓存同样写入 Redis（TTL 内重复试运行命中 preview 缓存、不重新外呼），是否需可关闭/清空，待核对
+    related_manual_pages: ["docs/manual/forward.md"]
+    related_test_cases: ["TC-FWD-18", "TC-FWD-19"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-FWD-ORCHESTRATE
+    name: 编排预览 / 单节点调试（节点引擎）
+    module: forward
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/api-forward"]
+      ui_entry: 编排画布 OrchestrationEditor（生成/校验节点 JSON）、单节点调试 TrialDrawer + TraceTimeline
+      evidence:
+        - file: frontend/src/app/api-forward/page.tsx
+          symbol: OrchestrationEditor
+          note: POST /api/forwards/orchestrate（OrchestrationEditor.tsx:1667,1689,1906）
+    backend:
+      apis: ["POST /api/forwards/orchestrate"]
+      permission: 会话 + SessionHolder.require
+      rules:
+        - 入参 {sampleData, orchestration, context, mode(full|single|upto), nodeId}；无节点直接返回 sampleData（message "No orchestration nodes configured"）
+        - single 只跑指定节点、upto 跑到指定节点（含该节点），full 全量执行（ForwardService#orchestrate L395-424）
+        - 节点类型仅 filter（数据筛选）/ map（字段映射）/ compute（字段新增）/ sort（排序限制）/ fetch（数据源转发）五种；join/output 节点已下线（OrchestrationEngine#applyNode switch L370-374，default 透传；engine 侧 OUTPUT_NODE_ID 仅内部常量非节点类型）
+        - fetch 节点数据源支持 http（自由 HTTP）/ mock / api-client / db-api 四种（前端 FetchConfigEditor.tsx:23「自由 HTTP」；后端 fetchSourceInner：http 直连走 sendTrial 出站通道，其余三型注册目标执行，非法类型 400「不支持的数据源类型」）
+        - fetch 注册 mock/api-client 目标可附请求头/请求体：headers/body 值支持 {{上游字段}}/{{$param.入参}}/{{$source.变量}} 模板，渲染后以 extraHeaders/extraBodyFields 并入外呼请求（同名字段覆盖目标），db-api 走 SQL 变量无头/体概念（ForwardService#fetchSourceInner L1057-1081）
+        - fetch 节点缓存按 <作用域>:<nodeId>（固定版本再拼 :vN）作用域隔离，仅缓存 2xx（L955-980、L1086-1088）
+      states: []
+      exceptions:
+        - "404 \"Node <nodeId> not found\"（single/upto 指定节点不存在）"
+        - "400 \"不支持的数据源类型\" / \"转发节点未选择目标接口\"（fetchSourceInner）"
+        - "400 \"数据源转发节点最多支持 2 个\"（引擎 applyOrchestration 也执行同款校验，OrchestrationEngine L47-48；保存与执行双校验）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/forward/ForwardService.java
+          symbol: ForwardService#orchestrate / fetchSourceInner
+        - file: backend/src/main/java/com/xinsd/apiforge/integration/OrchestrationEngine.java
+          symbol: OrchestrationEngine#applyNode / MAX_FETCH_NODES
+          note: 节点类型白名单与 fetch 上限
+      no_ui_note: ""
+    gaps:
+      - fetch 节点「自由 HTTP」（sourceType=http）为直连外网取数通道（sendTrial/SSRF 守卫内），与「绑定 Mock/API 接入/DB API 目标」的三类目标口径并列；该类型无流式拦截与版本概念，业务口径待确认
+    requirement_ids: []
+    open_questions:
+      - fetch http 数据源是否为有意保留的正式能力（历史文档未提），待确认
+      - 编排表达式 {{field}}/{{$param.key}} 的完整语法规范无业务材料，待核对
+    related_manual_pages: ["docs/manual/forward.md"]
+    related_test_cases: ["TC-FWD-13", "TC-FWD-14", "TC-FWD-15"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-FWD-AI-CHAT
+    name: AI 编排对话（生成/体检修复）
+    module: forward
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/api-forward"]
+      ui_entry: 编排画布 ChatBubble（对话生成/体检修复两模式）
+      evidence:
+        - file: frontend/src/app/api-forward/page.tsx
+          symbol: ChatBubble
+          note: POST /api/forwards/ai-chat；模型下拉来自模型管理
+    backend:
+      apis: ["POST /api/forwards/ai-chat"]
+      permission: 会话；AI 限流 30/min（security/RateLimitFilter.java AI_POSTS，含 /api/forwards/ai-chat 与 /api/official-call-logs/ai-diagnose）
+      rules:
+        - 入参 {selectedModel{profileId,modelId}, messages, currentConfig…}；模型 profile 必须存在（aiModelService.require）
+        - prompt 模板 resources/prompts/orchestration-ai-chat.md + 动态上下文（currentConfig/forwardConfig/customParams/sampleOutput/validationIssues/availableSources）（ForwardService#aiChat L426-447）
+        - LLM 返回抽取 JSON，返回 {message, config}（message 缺省「已根据你的要求更新工作流配置。」）
+      states: []
+      exceptions:
+        - 模型 profile 缺失由 aiModelService.require 抛错（原文待核对）
+        - 429 限流文案（RateLimitFilter，shared rule：see 认证总览限流条目）
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/forward/ForwardService.java
+          symbol: ForwardService#aiChat
+          note: 副作用：外部 LLM 调用
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions:
+      - AI 生成的编排 JSON 是否需后端二次校验（当前返回给前端后由 orchestrate 校验执行），待核对
+    related_manual_pages: ["docs/manual/forward.md"]
+    related_test_cases: ["TC-FWD-22"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-FWD-RUNTIME
+    name: 编排运行时（/api-forward/** 对外数据面）
+    module: forward
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/api-forward（管理页同前缀，Next rewrites beforeFiles 先匹配页面路由）"]
+      ui_entry: ""
+      evidence:
+        - file: frontend/next.config.ts
+          symbol: rewrites beforeFiles
+          note: "/api-forward/:path+ 转发 Java（运行时前缀与管理页同前缀）"
+    backend:
+      apis: ["ANY /api-forward/**"]
+      permission: 运行时密钥鉴权（security/ApiForgeKeyFilter.java#doFilterInternal，kind=forward）：仅认 12h 临时密钥（POST /api/runtime-keys kind=forward 签发，method+后缀路径需匹配签发记录，ApiForgeKeyService#gate+#permits）；项目应用永久密钥用在 /api-forward 会被 ProjectAppService#rejectElsewhere 判 403/401；X-Api-Forge-Internal 内部令牌直接放行
+      rules:
+        - 按 (method,path) 匹配 RouteCache：method equalsIgnoreCase 或 "*"；路径剥 /api-forward、/forward 前缀后 PathMatcher 匹配（ForwardService#find）
+        - 生效指针行为：current_orchestration_version=0（从未发布）→ 按实时配置执行；>0 → 指针版本编排设置快照（target/paramBindings/orchestration/redisConfig）覆盖实时行，接口定义 method/path/customParams 始终取实时行（ForwardService#executeResolved L282-299）；指定固定版本（跨模块引用）时执行该版本（requestedVersion）
+        - 指针版本缺失 400「编排生效版本 vN 不存在」（executeResolved L294）
+        - 结果转 ResponseEntity：过滤 hop-by-hop 头（connection/content-encoding/content-length/transfer-encoding）（ForwardService#toResponseEntity）
+        - Redis 结果缓存 ownerId=forward id（最终结果信封），发布/activate/restore/delete 均触发对应 evict
+      states: 未发布（实时配置）→ 发布 v1（运行时执行 v1 快照）→ 编辑区改配置（运行时仍执行 v1，接口定义变化实时生效）→ activate/发布切换快照
+      exceptions:
+        - "404 {\"error\":\"No matching API Forward found\",\"path\":<请求路径>,\"method\":<请求方法>}"
+        - "401/403 密钥鉴权失败（ApiForgeKeyFilter 直接写 {\"error\":<文案>}；同一过滤器在 /open 前缀 RUN-GATE-01 观察到 \"缺少 api-forge-key\" / \"api-forge-key 无效或已过期\"，/api-forward 前缀未单独观察）"
+        - "400 \"编排生效版本 v<N> 不存在\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/forward/ForwardService.java
+          symbol: ForwardService#runtime / executeResolved / find / toResponseEntity
+          note: 无 UI 能力（对外数据面）
+      no_ui_note: 编排运行时是纯后端数据面：调用方持 12h api-forge-key（前端「复制 cURL」签发，frontend/src/lib/curl.ts）访问 /api-forward/<path>；项目密钥不适用（与 /open 不同）
+    gaps:
+      - /api-forward 运行时无项目配额覆盖（ProjectQuotaFilter 仅拦 /open），仅 RateLimitFilter 全局 600/min 按 TCP 对端限流
+      - find() 放行 method="*" 通配记录（同 F-DBAPI-RUNTIME 第二通道口径；保存侧 method 无白名单）
+    requirement_ids: []
+    open_questions:
+      - /api-forward 是否应纳入项目应用密钥/配额体系（当前仅临时密钥 + 全局限流），待确认
+      - /api-forward 前缀密钥错误文案是否与 /open 一致（未单独运行观察），待核对
+    related_manual_pages: ["docs/manual/forward.md"]
+    related_test_cases: ["TC-FWD-19", "TC-FWD-20", "TC-FWD-21"]
+    runtime_observations: []
+    business_confirmations:
+      - subject: /api-forward 运行时密钥错误文案（同 /open 观察是否一致）
+        status: 待确认
+        confirmed_by: ""
+        basis: RUN-GATE-01 仅覆盖 /open 前缀；/api-forward 前缀未单独观察
+
+coverage_summary:
+  total_features: 15
+  with_source_evidence: 15
+  runtime_verified: 1   # 仅 F-FWD-LIST 经 RUN-WALK-01 页面走查（浏览类证据）
+  business_confirmed: 0 # 全部业务确认项均待确认
+
+# 跨模块校对点备忘（归属其他模块事实表，此处仅记录与编排相关的口径）：
+# 1. 流式禁入编排共 5 处后端拦截点：① 保存期主目标 ForwardService#validateOrThrow L1257 ② 保存期 fetch 节点 L1284 ③ 运行期快照分支 L608-611 ④ 运行期实时分支 L621-626 ⑤ 正式接口上架期主目标+fetch（OfficialApiService L880-882/L956-960，shared rule：see F-OFFICIAL-PUBLISH）。
+# 2. 「发布内容相同」口径与正式接口相反：编排 400（ForwardService#publishVersion L169），正式接口静默不生成新版本（shared rule：see F-OFFICIAL-PUBLISH）。
+# 3. 删除保护/版本删除保护均为 DependencyService 共享入口（shared rule：see F-DEP-REPORT）。
+# 4. fetch 节点 http 直连取数走 OutboundHttpClient#sendTrial（SSRF 守卫内，重定向/响应体上限同出站口径）。

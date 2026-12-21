@@ -1,0 +1,446 @@
+# Mock 接口 / API 分组 / 依赖关系 复合事实表
+# 证据三栏独立：source_evidence（源码推断）/ runtime_observations（运行观察）/ business_confirmations（业务确认），不互充。
+# 基线无 git，以扫描日期 + 文件路径 + symbol 定位；行号仅辅助、可能漂移。
+# 复合事实表：本文件含三个子模块，module 字段区分 mock / group / dependency；功能 ID 前缀 F-MOCK-* / F-GROUP-* / F-DEP-*。
+
+module: mock
+module_title: Mock 接口 / API 分组 / 依赖关系（复合模块）
+baseline: 2026-11-07 扫描；本工作区无 git/SVN，证据以「文件路径 + symbol」定位，行号辅助。
+
+features:
+
+  - feature_id: F-MOCK-LIST
+    name: Mock 列表查询
+    module: mock
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/"]
+      ui_entry: 侧边栏「接口开发 → Mock 接口」（首页即 Mock 工作台）；左列表含搜索、方法过滤（ALL/GET/POST/PUT/DELETE）、按 apiGroup 分组折叠、条目启停开关、RESTFUL/流式/延时标签、复制 cURL
+      evidence:
+        - file: frontend/src/app/page.tsx
+          symbol: page
+          note: GET /api/mocks 渲染列表；分组折叠 toggleGroup 仅展开/收拢（expandedGroups）；深链 /?edit=、/?new=1
+    backend:
+      apis: ["GET /api/mocks"]
+      permission: 会话（security/SessionFilter.java#doFilterInternal，/api/** 需有效会话 Cookie）；无角色区分（权限粒度仅「是否持有访问口令」，backend-findings-A 认证总览 #5）
+      rules:
+        - 列表走 RouteCache 全量缓存转 Summary（含 isStream/responseDelay/apiGroup），增删改后 evict（backend/src/main/java/com/xinsd/apiforge/module/mock/MockService.java#listSummary）
+        - apiGroup 为 null 时展示口径统一为「未分组」（MockService#toSummary）
+      states: []
+      exceptions:
+        - "401 {\"error\":\"未登录或会话已过期…\"}（SessionFilter，/api/** 通用口径，Mock 列表未单独运行观察）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/mock/MockService.java
+          symbol: MockService#listSummary / toSummary
+          note: 只读，无入参
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions:
+      - Mock 管理端点无 workspace 隔离（对比 database-instances 的 requireAccess 口径），是否收紧待产品确认
+    related_manual_pages: ["docs/manual/mock.md"]
+    related_test_cases: ["TC-MOCK-01"]
+    runtime_observations:
+      - environment: 本机隔离环境 backend 8080 + frontend 3000（2026-11-07）
+        role: 匿名会话（登录未启用模式）
+        data: 本机开发库既有数据
+        actions: 浏览器走查访问 /（Mock 工作台），验证左列表渲染（新建/搜索/方法筛选/分组树/启用开关/cURL 复制）
+        observed_result: 页面正常渲染、数据加载正常，无白屏/报错
+        evidence_paths: ["docs/evidence/shots-20261107/01-home-mock-workbench.png"]
+        execution_status: 通过（走查级，非全功能回归）
+    business_confirmations: []
+
+  - feature_id: F-MOCK-CREATE
+    name: 创建 Mock 接口
+    module: mock
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/", "/?new=1"]
+      ui_entry: 列表页「新建」；编辑器 MockEditor 四个 tab：基本信息 / 请求参数 / 响应配置 / 流式响应
+      evidence:
+        - file: frontend/src/components/MockEditor.tsx
+          symbol: MockEditor#validate / #handleSubmit
+          note: 客户端校验（未输入接口名称/接口路径；method 非 GET/HEAD 时请求体 JSON 格式校验）；保存失败走 ErrorDialog（后端权威文案）；未保存守卫（UnsavedChangesDialog）
+    backend:
+      apis: ["POST /api/mocks"]
+      permission: 会话
+      rules:
+        - name/path/method 必填，缺则 400「name, path, and method are required」（backend/src/main/java/com/xinsd/apiforge/module/mock/MockService.java#create）
+        - path 强制以 / 开头（fromBody 补全）、method 转大写（fromBody）
+        - path 全局唯一（跨同表查重，排除自身不适用创建）：400「接口地址 <path> 已存在（<已有接口名>），请修改后重试」（MockService#ensurePathAvailable）
+        - 后端不限制 method 枚举（仅转大写；运行时支持任意 method 与 `*` 通配）
+        - 创建默认值兜底（fromBody creating 分支）：enabled=1、responseStatus=200、responseDelay=0、isStream=0、streamConfig={chunkDelay:100,chunks:[]}、requestHeaders/requestParams/responseHeaders=[]、responseBody={}、apiGroup=未分组、description=""
+        - 保存后 routeCache.evict() 使 /mock 运行时路由缓存失效
+      states: 未保存（前端表单/未保存守卫）→ 已保存（mocks 表 insert，201 返回实体）
+      exceptions:
+        - "400 \"name, path, and method are required\"（源码原文）"
+        - "400 \"接口地址 <path> 已存在（<已有接口名>），请修改后重试\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/mock/MockService.java
+          symbol: MockService#create / fromBody / ensurePathAvailable
+          note: 201 返回实体
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions:
+      - 请求头/参数/响应体匹配条件与流式配置的字段级业务约束（如 chunks 内容格式）无业务材料依据，待核对
+    related_manual_pages: ["docs/manual/mock.md"]
+    related_test_cases: ["TC-MOCK-01", "TC-MOCK-02", "TC-MOCK-08", "TC-MOCK-09", "TC-MOCK-14", "TC-MOCK-21"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-MOCK-GET
+    name: Mock 详情查询
+    module: mock
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/?edit=<id>"]
+      ui_entry: 列表条目点击进入编辑视图（popstate 恢复视图）；CopyCurlButton 复制 cURL 前拉取详情
+      evidence:
+        - file: frontend/src/app/page.tsx
+          symbol: handleEdit / CopyCurlButton loadSpec
+          note: GET /api/mocks/{id}；深链 /?edit=
+    backend:
+      apis: ["GET /api/mocks/{id}"]
+      permission: 会话
+      rules:
+        - 返回完整实体（含请求/响应/流式配置，apiGroup null 归一为「未分组」）（MockService#toEntity）
+      states: []
+      exceptions:
+        - "404 \"Mock not found\"（源码原文，MockService#get）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/mock/MockService.java
+          symbol: MockService#get / toEntity
+          note: 只读
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/mock.md"]
+    related_test_cases: ["TC-MOCK-21"]
+    runtime_observations:
+      - environment: 本机隔离环境 backend 8080 + frontend 3000（2026-11-07）
+        role: 匿名会话（登录未启用模式）
+        data: 本机开发库既有数据
+        actions: 走查中点击列表条目进入编辑视图（触发详情加载与编辑器渲染）
+        observed_result: 编辑视图正常渲染，含 配置设计/运行调试/依赖关系 三 tab（配置设计内分 基本信息/请求参数/响应配置/流式响应）
+        evidence_paths: ["docs/evidence/shots-20261107/14-mock-editor-view.png"]
+        execution_status: 通过（走查级，非全功能回归）
+    business_confirmations: []
+
+  - feature_id: F-MOCK-UPDATE
+    name: 更新 Mock 接口
+    module: mock
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/?edit=<id>"]
+      ui_entry: 编辑视图保存按钮（PUT /api/mocks/{id}）；未保存守卫
+      evidence:
+        - file: frontend/src/app/page.tsx
+          symbol: page
+          note: 保存走 PUT/PATCH；保存失败 ErrorDialog
+    backend:
+      apis: ["PUT|PATCH /api/mocks/{id}"]
+      permission: 会话
+      rules:
+        - 部分更新：body 以 containsKey 判断，字段缺省=保留旧值（MockService#update / fromBody 非 creating 分支）
+        - path 唯一查重（排除自身）；更新后 routeCache.evict()
+      states: 已保存 → 更新（evict 后运行时路由与实时配置同步变化）
+      exceptions:
+        - "404 \"Mock not found\""
+        - "400 \"接口地址 <path> 已存在（<已有接口名>），请修改后重试\"（更新后路径与他人冲突）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/mock/MockService.java
+          symbol: MockService#update / ensurePathAvailable
+          note: 无 workspace/owner 校验
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/mock.md"]
+    related_test_cases: ["TC-MOCK-09", "TC-MOCK-21"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-MOCK-TOGGLE
+    name: Mock 启停（唯一后端开关入口）
+    module: mock
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/"]
+      ui_entry: 列表条目启用开关（status-toggle）
+      evidence:
+        - file: frontend/src/app/page.tsx
+          symbol: handleToggle
+          note: "POST /api/mocks body {action:'toggle', id}（page.tsx:245）；逐条调用，未发现组头批量启停实现（见 F-GROUP-TOGGLE）"
+    backend:
+      apis: ["POST /api/mocks (body {action:'toggle', id})"]
+      permission: 会话
+      rules:
+        - POST /api/mocks 收到 {action:'toggle', id} 时转投 MockService#toggle 并返回 200（非 201）（backend/src/main/java/com/xinsd/apiforge/module/mock/MockController.java#create L41-44、MockService#create L57-59）
+        - toggle 翻转 enabled 1↔0；更新后 routeCache.evict()；运行时只匹配 enabled=1 的 mock（MockService#listEnabled）
+        - 此端点是后端唯一 toggle 入口（分组级启停无端点，见 F-GROUP-TOGGLE）
+      states: 启用(enabled=1) ↔ 停用(enabled=0)；停用后 /mock 运行时不再匹配该条
+      exceptions:
+        - "404 \"Mock not found\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/mock/MockService.java
+          symbol: MockService#toggle / listEnabled
+          note: 200 返回翻转后的实体
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/mock.md"]
+    related_test_cases: ["TC-MOCK-15", "TC-MOCK-16"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-MOCK-DELETE
+    name: 删除 Mock 接口
+    module: mock
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/"]
+      ui_entry: 列表条目删除按钮（确认弹窗）
+      evidence:
+        - file: frontend/src/app/page.tsx
+          symbol: page
+          note: DELETE /api/mocks/{id}；被引用不可删除走 ErrorDialog（后端权威文案）
+    backend:
+      apis: ["DELETE /api/mocks/{id}"]
+      permission: 会话
+      rules:
+        - shared rule：删除保护 see F-DEP-REPORT —— 先调 DependencyService#requireApiDeletable("mock", id)，被编排（目标/fetch 节点）、定时任务、正式接口引用即 400 拒绝（backend/src/main/java/com/xinsd/apiforge/module/mock/MockService.java#delete；本条为引用，不重复展开保护文案）
+        - 删除 0 行 404 兜底；删除后 routeCache.evict()
+      states: 已保存（可能被上架/编排/定时任务引用）→ 删除
+      exceptions:
+        - "404 \"Mock not found\""
+        - "400 删除保护文案（DependencyService#deleteBlockedMessage，原文见 F-DEP-REPORT）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/mock/MockService.java
+          symbol: MockService#delete
+          note: 删除保护入口 requireApiDeletable("mock", id)
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/mock.md"]
+    related_test_cases: ["TC-MOCK-18", "TC-MOCK-19"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-MOCK-RUNTIME
+    name: Mock 运行时（/mock/** 对外数据面）
+    module: mock
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: []
+      ui_entry: ""
+      evidence:
+        - file: frontend/next.config.ts
+          symbol: rewrites afterFiles
+          note: "/mock/:path* 转发 Java（运行时前缀与管理接口同域转发）"
+    backend:
+      apis: ["ANY /mock/**"]
+      permission: 运行时密钥鉴权（security/ApiForgeKeyFilter.java#doFilterInternal）：12h 临时密钥 kind=mock（method+path 需匹配签发记录，签发见 F-RKEY-ISSUE 跨模块引用）；内部令牌 X-Api-Forge-Internal 放行（backend-findings-A 认证总览 #2）
+      rules:
+        - 只匹配 enabled=1 的 mock（MockService#listEnabled，backend/src/main/java/com/xinsd/apiforge/module/mock/MockService.java）
+        - 匹配链：method（支持 `*` 通配）→ PathMatcher 路径参数 → 请求头键值对（headers 键小写归一）→ query/body 参数键值对 → JSON body 结构匹配（MockRuntime#find + integration/JsonBodyMatcher）
+        - 对象/数组 body 值序列化为 JSON 再参与匹配与 {{field}} 模板（MockController#runtime L70-74）
+        - 响应渲染（MockRuntime#respond）：分组变量（读当前分组实时值，未冻结，经 GroupService#getVariables，见 F-GROUP-VARS-GET）+ 路径参数替换 → 延迟 Thread.sleep(Math.min(responseDelay, 10_000))（服务端上限 10s 防占满线程池，注释同文件 L76）→ 流式（isStream=1 且 chunks 非空）以 text/event-stream 分块输出并追加 data: [DONE]（chunkDelay 同样钳制 ≤10s，MockRuntime#stream）→ 非流式按用户配置 Content-Type 优先（剔除默认重复），缺失时体可解析为 JSON 则 application/json、否则 text/plain
+        - 流式响应经 MockRuntime#writeStreamingTo 直接写 servlet 输出流（MockController#runtime L94）
+        - 运行时异常统一脱敏：/mock 前缀命中 GlobalExceptionHandler#runtime（ApiForgeKeyFilter.targetOf 覆盖 /mock /db-api /api-forward /open），UpstreamException/IllegalArgumentException →「请求无法完成」，其余 500「Internal Server Error」（backend/src/main/java/com/xinsd/apiforge/common/GlobalExceptionHandler.java）
+        - 无存储：/mock 不写调用日志/缓存（backend-findings-A F-MOCK-RUNTIME）
+      states: 启用状态实时参与匹配（toggle/保存后 evict 即时生效）；停用或删除后运行时不再匹配
+      exceptions:
+        - "404 {\"error\":\"No matching mock found\",\"path\":<请求路径>,\"method\":<请求方法>,\"hint\":\"Create a mock API configuration matching this path and method\"}（源码原文，MockController#runtime L78-84）"
+        - "401/403 密钥鉴权失败（ApiForgeKeyFilter 直接写 {\"error\":<文案>}；/open 前缀在 RUN-GATE-01 观察到「缺少 api-forge-key」/「api-forge-key 无效或已过期」，/mock 前缀未单独运行观察）"
+        - "执行错误统一脱敏「请求无法完成」；未处理异常 500「Internal Server Error」"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/mock/MockRuntime.java
+          symbol: MockRuntime#find / #respond / #stream / #writeStreamingTo
+          note: 无 UI 能力（对外数据面）
+        - file: backend/src/main/java/com/xinsd/apiforge/common/GlobalExceptionHandler.java
+          symbol: GlobalExceptionHandler#runtime
+          note: 运行时前缀错误脱敏
+      no_ui_note: Mock 运行时是纯后端数据面：调用方持 12h api-forge-key 访问 /mock/<path>；平台内调试经 POST /api/proxy 间接调用（MockRunPanel，F-PROXY-TRIAL 跨模块引用）；「复制 cURL」签发临时密钥（F-RKEY-ISSUE 跨模块引用）
+    gaps:
+      - 流式/延迟等运行时行为均无运行验证（本次未运行观察 /mock 数据面）
+    requirement_ids: []
+    open_questions:
+      - Mock 运行时错误脱敏实际回包（401/403/脱敏文案）在 /mock 前缀未运行观察，待核对
+      - 分组变量在运行时读当前值（未冻结）与正式接口快照（groupVarsSnapshot）的口径差异是否为有意设计，待业务确认（跨模块 F-OFFICIAL-*）
+    related_manual_pages: ["docs/manual/mock.md"]
+    related_test_cases: ["TC-MOCK-01", "TC-MOCK-03", "TC-MOCK-04", "TC-MOCK-05", "TC-MOCK-06", "TC-MOCK-07", "TC-MOCK-10", "TC-MOCK-11", "TC-MOCK-16", "TC-MOCK-17", "TC-MOCK-22"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-GROUP-VARS-GET
+    name: 分组变量读取
+    module: group
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/"]
+      ui_entry: Mock 页组头「分组设置」按钮 → GroupVarsModal；API 接入页变量解析同样调用
+      evidence:
+        - file: frontend/src/app/page.tsx
+          symbol: groupVarsBtn / GroupVarsModal
+          note: GET /api/groups/{name}/variables
+    backend:
+      apis: ["GET /api/groups/{name}/variables"]
+      permission: 会话
+      rules:
+        - name 经 URLDecoder 解码（backend/src/main/java/com/xinsd/apiforge/module/group/GroupService.java#getVariables）
+        - 分组不存在返回空数组（非 404）
+      states: []
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/group/GroupService.java
+          symbol: GroupService#getVariables
+          note: 读 groups 表
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/mock.md"]
+    related_test_cases: ["TC-MOCK-12", "TC-MOCK-17"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-GROUP-VARS-PUT
+    name: 分组变量保存
+    module: group
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/"]
+      ui_entry: GroupVarsModal 保存
+      evidence:
+        - file: frontend/src/components/GroupVarsModal.tsx
+          symbol: GroupVarsModal
+          note: PUT /api/groups/{name}/variables
+    backend:
+      apis: ["PUT /api/groups/{name}/variables"]
+      permission: 会话
+      rules:
+        - body 必须是数组，否则 400「Invalid format: expected array」（源码原文，backend/src/main/java/com/xinsd/apiforge/module/group/GroupService.java#saveVariables）
+        - 每项 {key, value}；upsert groups 表记录
+        - 分组变量在 Mock 运行时读当前值（实时生效，未冻结，见 F-MOCK-RUNTIME）；已上架正式接口使用上架时的 groupVarsSnapshot 快照，改分组变量不影响已上架快照（跨模块引用 F-OFFICIAL-*，backend-findings-A F-GROUP-VARS-PUT 备注）
+      states: 保存 → groups 表 upsert；无版本/历史
+      exceptions:
+        - "400 \"Invalid format: expected array\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/group/GroupService.java
+          symbol: GroupService#saveVariables
+          note: upsert 语义
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions:
+      - 变量 key 冲突/空值、变量条数上限等约束无业务依据，待核对
+    related_manual_pages: ["docs/manual/mock.md"]
+    related_test_cases: ["TC-MOCK-12", "TC-MOCK-17"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-GROUP-TOGGLE
+    name: 分组启停（前端组合行为，无后端端点）
+    module: group
+    roles: []
+    implementation_status: 待核对
+    frontend:
+      routes: ["/"]
+      ui_entry: 组头区域
+      evidence:
+        - file: frontend/src/app/page.tsx
+          symbol: toggleGroup / groupHead / groupVarsBtn
+          note: 组头仅有展开/收拢（toggleGroup=expandedGroups）与「分组设置」按钮（GroupVarsModal）；未检索到组头批量启停开关实现；逐条启停按钮 handleToggle 调 POST /api/mocks {action:'toggle', id}（page.tsx:245、401）
+    backend:
+      apis: []
+      permission: ""
+      rules:
+        - 后端无分组级 toggle 端点：GroupController 仅有分组变量读写（GET/PUT /api/groups/{name}/variables，backend/src/main/java/com/xinsd/apiforge/module/group/GroupController.java）；后端唯一 toggle 入口是 POST /api/mocks {action:'toggle', id}（F-MOCK-TOGGLE）
+        - backend-findings-A 记录的已知背景「API 分组 toggle 三态（组头开关批量调 POST /api/mocks {action:'toggle'}）」在当前前端代码未检索到对应实现，三态语义待核对
+      states: []
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/group/GroupController.java
+          symbol: GroupController
+          note: 仅变量读写端点
+      no_ui_note: ""
+    gaps:
+      - 「组头批量 toggle 三态」描述与当前前端实现不符：组头无批量启停开关（backend-findings-A 疑点 5 的前端核对结论）
+    requirement_ids: []
+    open_questions:
+      - 分组级批量启停是规划中、被移除，还是历史文档口径过期，待产品确认
+    related_manual_pages: ["docs/manual/mock.md"]
+    related_test_cases: []
+    runtime_observations: []
+    business_confirmations:
+      - subject: 分组级批量启停是否存在（三态开关）
+        status: 待确认
+        confirmed_by: ""
+        basis: 后端无端点；当前前端组头仅有展开/收拢与分组设置按钮，未检索到批量启停实现
+
+  - feature_id: F-DEP-REPORT
+    name: 引用关系报告（shared rule：删除保护）
+    module: dependency
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/"]
+      ui_entry: Mock 页「依赖关系」tab（viewMode 第三 tab，未保存接口时 disabled）
+      evidence:
+        - file: frontend/src/components/DependencyPanel.tsx
+          symbol: DependencyPanel
+          note: GET /api/dependency/{type}/{id}；编排/正式接口删除前确认也依赖同一报告（跨模块引用）
+    backend:
+      apis: ["GET /api/dependency/{type}/{id}"]
+      permission: 会话
+      rules:
+        - type ∈ {mock, api-client, db-api, forward}，否则 400「不支持的接口类型」；id 空 400「缺少接口 ID」（backend/src/main/java/com/xinsd/apiforge/module/dependency/DependencyService.java#requireValidApi）
+        - referencedBy（被谁引用）：API 编排（绑定目标/编排 fetch 节点，含「固定 vN」标注）、定时任务（apiType/apiId/固定版本）、正式接口（sourceType/sourceId）（DependencyService#referencedBy）
+        - referencesOf（引用了谁）：db-api→数据库实例；forward→目标接口+fetch 接口+顶层缓存 Redis 实例+fetch 节点缓存实例；mock/api-client 无下游引用报告（返回空列表）（DependencyService#referencesOf L112-142）
+        - 同一服务提供删除保护入口 requireApiDeletable / requireVersionDeletable / requireInstanceDeletable（forward/mock/db-api/api-client 删除、版本删除、实例删除时调用）——本条目为删除保护规则源（shared rule），其他模块删除端点引用本规则不重复展开
+        - 删除保护文案（源码原文，deleteBlockedMessage L241-255）：400「该资源正在被使用，无法删除。引用方：<引用方标签>「<名称>」、…。请先在对应功能中解除引用后再删除。」引用方最多列 5 处，超出显示「 等 N 处」；引用方标签映射：forward→「API 编排」、scheduled-task→「定时任务」、official→「正式接口」、db-api→「DB API」、redis-instance→「Redis 实例使用方」、database-instance→「数据库使用方」（refLabel）
+        - 只读多表：forwards/scheduled_tasks/official_apis/db_apis/database_instances/mocks/api_clients
+      states: []
+      exceptions:
+        - "400 \"不支持的接口类型\"（源码原文）"
+        - "400 \"缺少接口 ID\"（源码原文）"
+        - "404 \"DB API 不存在\" / \"API 编排不存在\"（referencesOf 目标已删除时，源码原文）"
+        - "400 \"该资源正在被使用，无法删除。引用方：…。请先在对应功能中解除引用后再删除。\"（删除保护，源码原文）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/dependency/DependencyService.java
+          symbol: DependencyService#report / #referencedBy / #referencesOf / #requireApiDeletable / #deleteBlockedMessage
+          note: 删除保护 shared rule 落点
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions:
+      - 引用报告是否需要覆盖「正式接口引用了分组变量的快照关系」等更深层链路，无业务依据，待核对
+    related_manual_pages: ["docs/manual/mock.md"]
+    related_test_cases: ["TC-MOCK-13", "TC-MOCK-18", "TC-MOCK-19", "TC-MOCK-20"]
+    runtime_observations: []
+    business_confirmations: []
+
+coverage_summary:
+  total_features: 11
+  with_source_evidence: 11
+  runtime_verified: 2   # F-MOCK-LIST（列表渲染）、F-MOCK-GET（点击条目进入编辑视图）经 RUN-WALK-01 页面走查验证，均为浏览类
+  business_confirmed: 0 # 全部业务确认项均待确认
+
+# 跨模块校对点备忘（归属其他模块事实表，此处仅记录与本组相关的口径）：
+# 1. Mock 被正式接口上架：无版本概念，上架冻结实时配置 + 分组变量快照（groupVarsSnapshot）——F-OFFICIAL-PUBLISH 口径，本表不展开。
+# 2. 流式 Mock 禁入编排（保存期/运行期/上架期多处拦截）——F-FWD-* 口径，本表不展开。
+# 3. 复制 cURL 签发 12h 临时密钥 kind=mock——F-RKEY-ISSUE 口径，本表不展开。
+# 4. 平台内试运行经 POST /api/proxy——F-PROXY-TRIAL 口径，本表不展开。

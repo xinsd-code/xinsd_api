@@ -1,0 +1,96 @@
+server:
+  port: ${PORT:8080}
+  # TLS 反代下让会话 Cookie 正确携带 Secure（isSecure 依赖转发头解析）
+  forward-headers-strategy: framework
+
+spring:
+  application:
+    name: apiforge-backend
+  datasource:
+    username: ${MYSQL_USERNAME:root}
+    password: ${MYSQL_PASSWORD:root}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: ${MYSQL_URL:jdbc:mysql://localhost:3306/ai_agent?useTimezone=true&useUnicode=true&characterEncoding=utf8}
+    hikari:
+      # 缩短 DB 故障感知期（默认 30s 太长，DB 挂掉时配额/运行时请求会长时间挂起）
+      connection-timeout: ${APP_HIKARI_CONNECTION_TIMEOUT_MS:5000}
+  servlet:
+    multipart:
+      # 管理台没有文件上传。收紧上限，避免超大 multipart 把堆撑满
+      max-file-size: 10MB
+      max-request-size: 10MB
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    baseline-version: 0
+
+mybatis:
+  configuration:
+    map-underscore-to-camel-case: true
+    default-enum-type-handler: org.apache.ibatis.type.EnumTypeHandler
+  mapper-locations: classpath:mapper/*.xml
+
+springdoc:
+  api-docs:
+    path: /api/openapi.json
+
+app:
+  crypto:
+    # 密钥必须通过环境变量提供，未配置时 fail-fast 拒绝启动（本机开发密钥见 backend/.app-crypto-key）
+    key: ${APP_CRYPTO_KEY:}
+  auth:
+    # 留空则不启用登录，同时管理端口只监听 127.0.0.1。要监听其他地址必须先设置口令
+    password: ${APP_ADMIN_PASSWORD:}
+    named-passwords: ${APP_NAMED_PASSWORDS:}
+  session:
+    cookie-name: xinsd-api-session
+    ttl-hours: 24
+    default-user: default-user
+    default-workspace: default-workspace
+  http:
+    connect-timeout-ms: 5000
+    read-timeout-ms: 15000
+    # LLM 生成耗时显著高于普通出站调用，单独放宽读超时
+    llm-read-timeout-ms: ${APP_LLM_READ_TIMEOUT_MS:120000}
+    max-response-bytes: 2097152
+    max-redirects: 3
+  ratelimit:
+    # 公开运行时（/mock /db-api /api-forward /open）与模型调用的每来源地址上限
+    runtime-per-minute: ${APP_RATELIMIT_RUNTIME_PER_MINUTE:600}
+    ai-per-minute: ${APP_RATELIMIT_AI_PER_MINUTE:30}
+  query:
+    max-rows: 500
+    timeout-seconds: 15
+  cache:
+    default-ttl-seconds: 300
+  cors:
+    # localhost 与 127.0.0.1 是同一开发地址的两种写法，都要放行，否则 POST 会 403
+    allowed-origins: ${APP_CORS_ORIGINS:http://localhost:3000,http://127.0.0.1:3000}
+  ssrf:
+    allow-private: ${APP_SSRF_ALLOW_PRIVATE:false}
+    # 出站目标主机白名单（逗号分隔）；留空=不限制。按部署环境显式配置以收窄 SSRF 面
+    allowed-hosts: ${APP_SSRF_ALLOWED_HOSTS:}
+  public-base-url: ${APP_PUBLIC_BASE_URL:http://127.0.0.1:8080}
+  elasticsearch:
+    # 正式接口调用日志存储；base-url 指向 ES 集群，enabled=false 时停止采集与查询
+    base-url: ${APP_ES_URL:http://127.0.0.1:9200}
+    enabled: ${APP_ES_ENABLED:true}
+    index: ${APP_ES_CALL_INDEX:apiforge-official-calls}
+  xxl:
+    # 调度中心地址与登录信息（环境变量仍可覆盖）
+    # 地址不写死在代码里，按部署环境用 XXL_ADMIN_ADDRESSES / XXL_CONSOLE_URL 注入
+    admin-addresses: ${XXL_ADMIN_ADDRESSES:}
+    console-url: ${XXL_CONSOLE_URL:}
+    access-token: ${XXL_ACCESS_TOKEN:default_token}
+    username: ${XXL_ADMIN_USERNAME:admin}
+    password: ${XXL_ADMIN_PASSWORD:123456}
+    appname: ${XXL_APP_NAME:apiforge-executor}
+    address: ${XXL_ADDRESS:}
+    port: ${XXL_EXECUTOR_PORT:9999}
+    log-path: ${XXL_LOG_PATH:logs/xxl-job}
+    log-retention-days: ${XXL_LOG_RETENTION_DAYS:30}

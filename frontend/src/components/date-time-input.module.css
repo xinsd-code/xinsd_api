@@ -1,0 +1,258 @@
+/* 应用风格日期时间选择器（替代原生 datetime-local） */
+.root {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.label {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--color-text-muted);
+  user-select: none;
+}
+
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 176px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: #ffffff;
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.trigger:hover {
+  border-color: var(--color-border-hover, #94a3b8);
+}
+
+.triggerOpen,
+.trigger:focus-visible {
+  border-color: var(--color-primary-accent);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
+  outline: none;
+}
+
+.triggerValue {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+
+.triggerPlaceholder {
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+}
+
+.triggerIcon {
+  margin-left: auto;
+  color: var(--color-text-muted);
+  flex-shrink: 0;
+}
+
+.panel {
+  position: fixed;
+  z-index: 700;
+  width: 264px;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: #ffffff;
+  box-shadow: 0 18px 48px rgba(15, 23, 42, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.calHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.calTitle {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.navBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: #ffffff;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.navBtn:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.calGrid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.calWeekHead {
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  padding: 2px 0;
+}
+
+.calCell {
+  height: 28px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-family: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.calCell:hover:not(:disabled) {
+  background: var(--color-bg-hover);
+}
+
+.calCellSelected {
+  background: var(--color-primary);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.calCellSelected:hover {
+  background: var(--color-primary);
+}
+
+.calCellToday {
+  box-shadow: inset 0 0 0 1px var(--color-primary);
+}
+
+.calCellBlank {
+  cursor: default;
+}
+
+.timeRow {
+  border-top: 1px solid var(--color-border);
+  padding-top: 8px;
+}
+
+.timeColHead {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.timeColHead span {
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.timeCols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.timeCol {
+  height: 116px;
+  overflow-y: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.timeCell {
+  border: none;
+  background: transparent;
+  border-radius: var(--radius-sm);
+  padding: 4px 0;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.timeCell:hover {
+  background: var(--color-bg-hover);
+  color: var(--color-text);
+}
+
+.timeCellActive {
+  background: var(--color-primary);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.timeCellActive:hover {
+  background: var(--color-primary);
+  color: #ffffff;
+}
+
+.panelFooter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--color-border);
+  padding-top: 10px;
+}
+
+.footerGhost {
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+}
+
+.footerGhost:hover {
+  color: var(--color-primary);
+  background: rgba(37, 99, 235, 0.06);
+}
+
+.footerPrimary {
+  border: none;
+  background: var(--color-primary);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 14px;
+  border-radius: var(--radius-full);
+  cursor: pointer;
+}
+
+.footerPrimary:hover {
+  filter: brightness(1.08);
+}

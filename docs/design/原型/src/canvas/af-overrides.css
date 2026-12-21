@@ -1,0 +1,5 @@
+/* 画布备注文案对比度提升（模板原 --text-secondary 只有 1.89:1；本画布只渲染新增内容，无模板 demo 元素） */
+'.canvas-text, .canvas-tag, .canvas-note .note-body, .zoom-btn { color: var(--text); }
+.canvas-note .note-tag { opacity: 1; }
+.swatch-name { font-size: 12px; color: var(--text); letter-spacing: .02em; }
+.swatch-hex { font-size: 12px; color: var(--text); }

@@ -1,0 +1,523 @@
+# DB API 模块功能事实表
+# 证据三栏独立：source_evidence（源码推断）/ runtime_observations（运行观察）/ business_confirmations（业务确认），不互充。
+# 基线无 git，以扫描日期 + 文件路径 + symbol 定位；行号仅辅助、可能漂移。
+
+module: dbapi
+module_title: DB API（SQL 接口化）
+baseline: 2026-11-07 扫描；本工作区无 git/SVN，证据以「文件路径 + symbol」定位，行号辅助。
+
+features:
+
+  - feature_id: F-DBAPI-LIST
+    name: DB API 列表查询
+    module: dbapi
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/db-api", "/db-api-editor/[id]（编辑器列表区复用同一列表接口）"]
+      ui_entry: 侧边栏「接口开发 → DB API」
+      evidence:
+        - file: frontend/src/app/db-api/page.tsx
+          symbol: page
+          note: 列表/实例筛选/来源徽标（平台 Redis、E2E MySQL）/工作台文案（主页面专注接口入参、数据源、运行调试和缓存配置；SQL 编写下沉独立编辑页）
+    backend:
+      apis: ["GET /api/db-apis"]
+      permission: 会话（security/SessionFilter.java#doFilterInternal，/api/** 需有效会话 Cookie）；无 workspace/owner 校验
+      rules:
+        - 列表走 RouteCache 全量缓存，增删改后 evict（backend/src/main/java/com/xinsd/apiforge/module/dbapi/DbApiService.java#list；routeCache 构造于 DbApiService 构造器）
+      states: []
+      exceptions:
+        - "401 {\"error\":\"未登录或会话已过期，请先访问 /api/auth/init 初始化会话\"}（security/SessionFilter.java#doFilterInternal）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/dbapi/DbApiService.java
+          symbol: DbApiService#list / DbApiController（GET /api/db-apis）
+          note: 只读，无入参；无专门错误码
+      no_ui_note: ""
+    gaps:
+      - db_apis 表无 workspace 列，任意有效会话可读全量列表，与 database-instances 的 requireAccess 口径不一致（后端探索疑点 1/7）
+    requirement_ids: []
+    open_questions:
+      - DB API 列表/详情/CRUD 是否应按工作空间隔离（现状全量共享），待产品确认
+    related_manual_pages: ["docs/manual/dbapi.md"]
+    related_test_cases: ["TC-DBAPI-17"]
+    runtime_observations:
+      - environment: 本机隔离环境 backend 8080 + frontend 3000（2026-11-07）
+        role: 匿名会话（登录未启用模式）
+        data: 本机开发库既有数据（平台 Redis / E2E MySQL 实例）
+        actions: 浏览器走查访问 /db-api 列表页
+        observed_result: 页面正常渲染、数据加载正常；实例筛选、来源徽标、工作台文案可见，无白屏/报错
+        evidence_paths: ["docs/evidence/shots-20261107/03-db-api.png"]
+        execution_status: 通过（走查级，非全功能回归）
+    business_confirmations:
+      - subject: 列表是否按工作空间隔离
+        status: 待确认
+        confirmed_by: ""
+        basis: 源码显示无隔离；无业务材料直接依据
+
+  - feature_id: F-DBAPI-CREATE
+    name: 创建 DB API
+    module: dbapi
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/db-api"]
+      ui_entry: DB API 页新建入口；新建表单内数据源下拉仅 mysql/pgsql/redis 可选
+      evidence:
+        - file: frontend/src/app/db-api/page.tsx
+          symbol: page
+          note: 新建表单（POST /api/db-apis）；数据源来自 GET /api/database-instances；SQL 变量从模板 {{var}} 自动识别（lib/sql-template.ts extractSqlVariables）；localStorage 草稿（lib/db-api-draft.ts）
+    backend:
+      apis: ["POST /api/db-apis"]
+      permission: 会话
+      rules:
+        - 入参 DbApiRequest{name,apiGroup,description,method,path,customParams,databaseInstanceId,sqlTemplate,paramBindings}，Controller#present 只透传非空字段（backend/src/main/java/com/xinsd/apiforge/module/dbapi/DbApiController.java#present）
+        - 校验：名称/路径必填、路径以 / 开头、method 仅 GET/POST（METHODS = Set.of("GET","POST")）、必须选库数据源且类型限 mysql/pgsql/redis（backend/src/main/java/com/xinsd/apiforge/module/dbapi/DbApiService.java#validateOrThrow）
+        - 数据源须经 requireAccess（workspace 校验，跨空间 403 Forbidden）（DbApiService#validateOrThrow → DatabaseInstanceService#requireAccess）
+        - 路径全局唯一：剥 /db-api、/db 前缀后比较（DbApiService#ensurePathAvailable / #normalizeRoutePath）；DB 层唯一索引兜底（DbApiService#pathConflict + DuplicateKeyException）
+        - 保存后 routeCache.evict() 使运行时路由缓存失效
+      states: 未保存（前端草稿/localStorage）→ 已保存（db_apis 主表，未发布版本）→ 运行时按实时配置执行
+      exceptions:
+        - "400 请输入 DB API 名称"
+        - "400 请输入接口路径"
+        - "400 接口路径需以 / 开头"
+        - "400 DB API 仅支持 GET / POST 请求方法"
+        - "400 请选择数据库数据源"
+        - "400 请选择可执行查询的数据源（MySQL / PostgreSQL / Redis）"
+        - "400 接口路径 /db-api<后缀> 已存在（<已有接口名>），请修改后重试（内存校验命中）"
+        - "400 接口路径 /db-api<后缀> 已存在，请修改后重试（唯一索引兜底）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/dbapi/DbApiService.java
+          symbol: DbApiService#create / validateOrThrow / ensurePathAvailable / pathConflict / normalizeRoutePath
+          note: 校验与唯一性；201 返回实体
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions:
+      - 「自定义参数/参数绑定」的字段级业务语义（customParams/paramBindings 各自边界）无业务材料依据，待核对
+    related_manual_pages: ["docs/manual/dbapi.md"]
+    related_test_cases: ["TC-DBAPI-01", "TC-DBAPI-02", "TC-DBAPI-03", "TC-DBAPI-16"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-DBAPI-GET
+    name: DB API 详情查询
+    module: dbapi
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/db-api?edit=<id>", "/db-api-editor/[id]"]
+      ui_entry: 列表条目点击进入编辑视图；SQL 编写页加载详情
+      evidence:
+        - file: frontend/src/app/db-api/page.tsx
+          symbol: page
+          note: GET /api/db-apis/{id} 深链 ?edit=
+        - file: frontend/src/app/db-api-editor/[id]/page.tsx
+          symbol: page
+          note: 加载 GET /api/db-apis/{id}
+    backend:
+      apis: ["GET /api/db-apis/{id}"]
+      permission: 会话（无 workspace 隔离，db_apis 无 workspace 列）
+      rules: []
+      states: []
+      exceptions:
+        - "404 \"DB API 不存在\"（DbApiService#require）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/dbapi/DbApiService.java
+          symbol: DbApiService#get / require
+          note: 只读
+      no_ui_note: ""
+    gaps:
+      - 详情无 workspace/owner 校验，跨工作空间会话可读任意 DB API（后端探索疑点 7）
+    requirement_ids: []
+    open_questions:
+      - 同 F-DBAPI-LIST 的隔离问题
+    related_manual_pages: ["docs/manual/dbapi.md"]
+    related_test_cases: ["TC-DBAPI-17"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-DBAPI-UPDATE
+    name: 更新 DB API
+    module: dbapi
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/db-api?edit=<id>", "/db-api-editor/[id]"]
+      ui_entry: 编辑视图保存；SQL 编辑页保存按钮（PUT /api/db-apis/{id}）
+      evidence:
+        - file: frontend/src/app/db-api/page.tsx
+          symbol: page
+          note: 保存走 PUT；未保存守卫（use-unsaved-changes-guard）
+        - file: frontend/src/app/db-api-editor/[id]/page.tsx
+          symbol: page
+          note: 保存 PUT /api/db-apis/{id}；未保存守卫 + localStorage 草稿
+    backend:
+      apis: ["PUT|PATCH /api/db-apis/{id}"]
+      permission: 会话
+      rules:
+        - 合并旧值后走同一 sanitize/validate/路径唯一检查（backend/src/main/java/com/xinsd/apiforge/module/dbapi/DbApiService.java#update）
+        - 更新成功后 routeCache.evict()
+      states: 已保存 → 更新（evict 后运行时路由与实时配置同步变化）
+      exceptions:
+        - 同 F-DBAPI-CREATE 的 400 系列（合并后校验）
+        - "404 \"DB API 不存在\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/dbapi/DbApiService.java
+          symbol: DbApiService#update
+          note: 无 workspace/owner 校验
+      no_ui_note: ""
+    gaps:
+      - 无 workspace/owner 校验（同根因疑点 7）
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/dbapi.md"]
+    related_test_cases: ["TC-DBAPI-02", "TC-DBAPI-03"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-DBAPI-DELETE
+    name: 删除 DB API
+    module: dbapi
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/db-api"]
+      ui_entry: 列表条目删除按钮
+      evidence:
+        - file: frontend/src/app/db-api/page.tsx
+          symbol: page
+          note: DELETE /api/db-apis/{id}
+    backend:
+      apis: ["DELETE /api/db-apis/{id}"]
+      permission: 会话
+      rules:
+        - 先 DependencyService#requireApiDeletable("db-api", id)：被 API 编排（目标 + fetch 节点）、定时任务、正式接口引用时拒绝删除（backend/src/main/java/com/xinsd/apiforge/module/dependency/DependencyService.java#requireApiDeletable；类注释「接口被编排/定时任务/正式接口引用时拒绝删除」）
+        - 删除 db_apis + db_api_versions（DbApiVersionMapper#deleteByApi）+ routeCache.evict()；@Transactional（DbApiService#delete）
+      states: 已保存/已发布 → 删除（含全部版本快照一并删除）
+      exceptions:
+        - "404 \"DB API 不存在\""
+        - "400 \"该资源正在被使用，无法删除。引用方：<引用方列表>。请先在对应功能中解除引用后再删除。\"（DependencyService 引用拼接文案）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/dbapi/DbApiService.java
+          symbol: DbApiService#delete
+          note: 版本快照连带删除
+        - file: backend/src/main/java/com/xinsd/apiforge/module/dependency/DependencyService.java
+          symbol: DependencyService#requireApiDeletable
+          note: 引用来源：编排（target + orchestration fetch 节点）、定时任务、正式接口
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/dbapi.md"]
+    related_test_cases: ["TC-DBAPI-14"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-DBAPI-VERSIONS
+    name: DB API 版本列表
+    module: dbapi
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/db-api", "/db-api-editor/[id]"]
+      ui_entry: 版本 tab / 版本面板（VersionHistoryPanel）
+      evidence:
+        - file: frontend/src/app/db-api/page.tsx
+          symbol: VersionHistoryPanel
+          note: GET /api/db-apis/{id}/versions
+    backend:
+      apis: ["GET /api/db-apis/{id}/versions"]
+      permission: 会话
+      rules:
+        - latestVersion 标记最新版本（backend/src/main/java/com/xinsd/apiforge/module/dbapi/DbApiService.java#versions）
+      states: []
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/dbapi/DbApiService.java
+          symbol: DbApiService#versions
+          note: 只读
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/dbapi.md"]
+    related_test_cases: ["TC-DBAPI-11", "TC-DBAPI-12"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-DBAPI-PUBLISH
+    name: 手动发布版本
+    module: dbapi
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/db-api"]
+      ui_entry: 版本 tab 发布对话框（PublishVersionDialog）
+      evidence:
+        - file: frontend/src/app/db-api/page.tsx
+          symbol: PublishVersionDialog
+          note: 发布基于已保存配置（先保存再 POST versions）
+    backend:
+      apis: ["POST /api/db-apis/{id}/versions"]
+      permission: 会话
+      rules:
+        - 把当前已保存配置快照为新版本（不含 id/时间戳）；入参 {comment}（backend/src/main/java/com/xinsd/apiforge/module/dbapi/DbApiService.java#publishVersion）
+        - 与最新版本配置 JSON 全同则拒绝（ConfigSnapshots#sameJson）
+      states: 已保存配置 → vN 版本快照（db_api_versions）；未发布前运行时走实时配置
+      exceptions:
+        - "400 \"配置与最新版本 v<N> 完全相同，未生成新版本\""
+        - "404 \"DB API 不存在\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/dbapi/DbApiService.java
+          symbol: DbApiService#publishVersion
+          note: 插 db_api_versions
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions:
+      - 版本 comment 长度上限等业务约束无依据，待核对
+    related_manual_pages: ["docs/manual/dbapi.md"]
+    related_test_cases: ["TC-DBAPI-11"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-DBAPI-VERSION-GET
+    name: 版本详情查询
+    module: dbapi
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/db-api", "/db-api-editor/[id]"]
+      ui_entry: 版本面板查看版本配置
+      evidence:
+        - file: frontend/src/app/db-api/page.tsx
+          symbol: VersionHistoryPanel
+          note: GET /api/db-apis/{id}/versions/{vid}
+    backend:
+      apis: ["GET /api/db-apis/{id}/versions/{versionId}"]
+      permission: 会话
+      rules:
+        - 返回含 config 快照（backend/src/main/java/com/xinsd/apiforge/module/dbapi/DbApiService.java#version）
+      states: []
+      exceptions:
+        - "404 \"版本不存在\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/dbapi/DbApiService.java
+          symbol: DbApiService#version
+          note: 只读
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/dbapi.md"]
+    related_test_cases: ["TC-DBAPI-12"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-DBAPI-RESTORE
+    name: 恢复版本
+    module: dbapi
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/db-api"]
+      ui_entry: 版本面板恢复按钮
+      evidence:
+        - file: frontend/src/app/db-api/page.tsx
+          symbol: VersionHistoryPanel
+          note: POST /api/db-apis/{id}/versions/{vid}/restore
+    backend:
+      apis: ["POST /api/db-apis/{id}/versions/{versionId}/restore"]
+      permission: 会话
+      rules:
+        - 把历史快照写回主表（进入编辑区），复用 update 的校验与路径唯一性检查（backend/src/main/java/com/xinsd/apiforge/module/dbapi/DbApiService.java#restoreVersion）
+      states: 历史版本快照 → 主表实时配置更新 + routeCache.evict()
+      exceptions:
+        - "404 \"DB API 不存在\" / \"版本不存在\""
+        - 合并校验 400（路径冲突等，同 create 口径）
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/dbapi/DbApiService.java
+          symbol: DbApiService#restoreVersion
+          note: 不自动发布新版本
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions:
+      - 恢复后是否应自动发布新版本/生成版本记录，无业务依据，待核对
+    related_manual_pages: ["docs/manual/dbapi.md"]
+    related_test_cases: ["TC-DBAPI-13"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-DBAPI-VERSION-DEL
+    name: 删除版本
+    module: dbapi
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/db-api"]
+      ui_entry: 版本面板删除按钮
+      evidence:
+        - file: frontend/src/app/db-api/page.tsx
+          symbol: VersionHistoryPanel
+          note: DELETE /api/db-apis/{id}/versions/{vid}
+    backend:
+      apis: ["DELETE /api/db-apis/{id}/versions/{versionId}"]
+      permission: 会话
+      rules:
+        - 被固定引用时 DependencyService#requireVersionDeletable 拒绝（编排目标/fetch 节点/定时任务固定版本引用）（backend/src/main/java/com/xinsd/apiforge/module/dbapi/DbApiService.java 176-185；DependencyService.java#requireVersionDeletable）
+        - 删除最新版本后运行时回退次新（注释声明；运行时按 findLatest 取剩余最新，backend/src/main/java/com/xinsd/apiforge/module/dbapi/DbApiService.java#resolveConfig）
+      states: 版本快照删除 → 运行时「最新已发布」指针自动指向次新版本（从未发布回退实时配置）
+      exceptions:
+        - "404 \"DB API 不存在\" / \"版本不存在\""
+        - "400 引用拒绝（DependencyService 版本删除保护文案，逐引用方拼接）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/dbapi/DbApiService.java
+          symbol: DbApiService（删除版本端点逻辑）
+          note: 删除 db_api_versions 单条
+      no_ui_note: ""
+    gaps:
+      - 「删除最新版本回退次新」仅有注释声明，未运行验证实际回退效果
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/dbapi.md"]
+    related_test_cases: ["TC-DBAPI-15"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-DBAPI-EXECUTE
+    name: 编辑器调试执行
+    module: dbapi
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/db-api", "/db-api-editor/[id]"]
+      ui_entry: 运行调试面板（主页）/运行预览参数（编辑页），结果进 QueryResultDrawer
+      evidence:
+        - file: frontend/src/app/db-api/page.tsx
+          symbol: page
+          note: POST /api/db-apis/execute，无需先保存（表单 SQL/绑定直接参与执行）
+        - file: frontend/src/app/db-api-editor/[id]/page.tsx
+          symbol: page
+          note: 运行预览同一接口
+    backend:
+      apis: ["POST /api/db-apis/execute"]
+      permission: 会话
+      rules:
+        - 入参 {config,runParams,previewLimit?}；先 databaseInstanceService.requireAccess（workspace 校验），再 executeConfig → SqlCompiler#executeWithPreview（backend/src/main/java/com/xinsd/apiforge/module/dbapi/DbApiService.java#execute）
+        - 数据源类型限 mysql/pgsql/redis（DbApiService#executeConfig）
+        - SQL 走 ExternalDatabaseClient#query：ensureReadonlySql（双注释形态黑名单，backend/src/main/java/com/xinsd/apiforge/integration/SqlSupport.java#ensureReadonlySql）+ ensureTablesAllowed（开放表白名单，大小写不敏感，ExternalDatabaseClient#query → #ensureTablesAllowed）
+        - 返回 columns/rows/summary/_meta(debug)
+      states: []
+      exceptions:
+        - "400 \"请选择可执行查询的数据源（MySQL / PostgreSQL / Redis）\""
+        - "403 Forbidden（数据源 workspace 不符）"
+        - SQL 非只读 / 表不在开放表白名单时被拦截（拦截文案源自 SqlSupport/ExternalDatabaseClient，原文未在证据文件中引用，待核对）
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/dbapi/DbApiService.java
+          symbol: DbApiService#execute / executeConfig
+          note: 调试链路与运行时共用 executeConfig 漏斗
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions:
+      - 只读/白名单拦截的具体错误文案待核对（证据未引用原文）
+    related_manual_pages: ["docs/manual/dbapi.md"]
+    related_test_cases: ["TC-DBAPI-05", "TC-DBAPI-06", "TC-DBAPI-07", "TC-DBAPI-08"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-DBAPI-AICHAT
+    name: AI 生成 SQL（DB API AI 助手）
+    module: dbapi
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/db-api-editor/[id]"]
+      ui_entry: 编辑页右侧 AI Chat 面板（系统引导语、建议 prompt 列表 AI_SQL_SUGGESTIONS、模型选择下拉；每次回复展示「本次生成 Prompt」与「最近一次生成的命令」）
+      evidence:
+        - file: frontend/src/app/db-api-editor/[id]/page.tsx
+          symbol: page
+          note: POST /api/db-apis/ai-chat（SSE，前端 parseSseBlocks 解析 event/data 块；返回 message/sql/variables/prompt）；模型下拉 GET /api/ai-models
+    backend:
+      apis: ["POST /api/db-apis/ai-chat"]
+      permission: 会话
+      rules:
+        - 入参 {selectedModel{profileId,modelId},messages,databaseEngine,currentSql,customParams,schema,metricMappings,promptOverride?}；默认 prompt 模板 backend/src/main/resources/prompts/db-api-ai-chat.md，可被 promptOverride 覆盖（backend/src/main/java/com/xinsd/apiforge/module/dbapi/DbApiService.java#aiChat）
+        - LLM 返回抽取 JSON（LlmClient#extractJsonPayload）；mysql/pgsql 再经 SqlSupport#normalizeSqlForExecution
+        - aiChat 只生成不执行，本身不做只读/白名单校验
+      states: []
+      exceptions:
+        - "400 \"AI 没有返回可用的 SQL\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/dbapi/DbApiService.java
+          symbol: DbApiService#aiChat
+          note: 副作用：外部 LLM 调用
+      no_ui_note: ""
+    gaps:
+      - AI 生成的 SQL 只有在「运行预览/保存后执行」时才过只读+白名单漏斗，生成阶段不校验（设计口径待业务确认）
+    requirement_ids: []
+    open_questions:
+      - AI 生成 SQL 是否需要在生成侧增加安全校验（当前仅执行侧拦截），待确认
+    related_manual_pages: ["docs/manual/dbapi.md"]
+    related_test_cases: []
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-DBAPI-RUNTIME
+    name: DB API 运行时（/db-api/** 对外数据面）
+    module: dbapi
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: []
+      ui_entry: ""
+      evidence:
+        - file: frontend/next.config.ts
+          symbol: rewrites beforeFiles
+          note: "/db-api/:path+ 转发 Java（运行时前缀与管理页同前缀）"
+    backend:
+      apis: ["ANY /db-api/**"]
+      permission: 运行时密钥鉴权（security/ApiForgeKeyFilter.java#doFilterInternal）：12h 临时密钥（api-forge-key）或 X-Internal-Call 内部令牌（InternalCallToken#matches，经 module/access/ApiForgeKeyService.java#gate）
+      rules:
+        - 路由匹配按 RouteCache：method 相等（忽略大小写）或记录 method="*"；路径剥 /db-api、/db 前缀后 PathMatcher 匹配（backend/src/main/java/com/xinsd/apiforge/module/dbapi/DbApiService.java#find）
+        - 入参优先级 path < query < body（POST JSON），body 嵌套键展平为点路径（同时注册 a.b 与 $.a.b 两种键）（backend/src/main/java/com/xinsd/apiforge/integration/ServletSupport.java#inputMap；integration/JsonBodies.java#flattenToMap）
+        - 版本解析统一规则（DbApiService#resolveConfig 注释与实现）：指定版本号 → 该版本快照；null → 最新已发布版本；从未发布 → 实时配置；指定版本不存在 → 400 \"DB API 版本 v<N> 不存在\"。/db-api 运行时固定传 null（最新已发布/无版本实时配置）；指定版本由跨模块引用（如定时任务固定版本）使用
+        - 执行走 executeConfig 同一漏斗：数据源类型限 mysql/pgsql/redis + ensureReadonlySql + 开放表白名单（ExternalDatabaseClient#query）
+        - 响应头 X-DB-API-ID、X-DB-API-Name（URL 编码）；响应体 {data,columns,summary}
+        - 运行时前缀（/db-api 等）的 UpstreamException/IllegalArgumentException 统一脱敏为 \"请求无法完成\"（backend/src/main/java/com/xinsd/apiforge/common/GlobalExceptionHandler.java）
+      states: 未发布（实时配置）→ 发布 v1（运行时执行 v1）→ 发布 v2（运行时执行最新已发布）→ 删除全部版本（回退实时配置）
+      exceptions:
+        - "404 {\"error\":\"No matching DB API found\",\"path\":<请求路径>,\"method\":<请求方法>}"
+        - "401/403 密钥鉴权失败（ApiForgeKeyFilter 直接写 {\"error\":<文案>}；/db-api 前缀未单独运行观察，同一过滤器在 /open 前缀观察到 \"缺少 api-forge-key\" / \"api-forge-key 无效或已过期\"）"
+        - 执行错误统一脱敏 \"请求无法完成\"（防 SQL/表名/host 泄露）
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/dbapi/DbApiService.java
+          symbol: DbApiService#runtime / resolveConfig / find
+          note: 无 UI 能力（对外数据面）
+      no_ui_note: DB API 运行时是纯后端数据面：调用方持 api-forge-key（12h）或内部令牌访问 /db-api/<path>；前端仅提供「复制 cURL」辅助签发临时密钥（frontend/src/lib/curl.ts）
+    gaps:
+      - find() 放行 method="*" 通配记录（保存口径仅 GET/POST，"*" 只可能来自历史/手工数据），形成保存拦截之外的运行时第二通道（后端探索疑点 6；实际风险低，备查）
+    requirement_ids: []
+    open_questions:
+      - method=\"*\" 通配通道是否为有意设计/需在保存侧或匹配侧封堵，待确认
+      - 运行时是否需要独立于管理会话的审计/限流策略（当前仅项目应用配额覆盖 /open 前缀），待核对
+    related_manual_pages: ["docs/manual/dbapi.md"]
+    related_test_cases: ["TC-DBAPI-09", "TC-DBAPI-10", "TC-DBAPI-12", "TC-DBAPI-15", "TC-DBAPI-18", "TC-DBAPI-19", "TC-DBAPI-20"]
+    runtime_observations: []
+    business_confirmations:
+      - subject: /db-api 运行时密钥错误文案（同 /open 观察是否一致）
+        status: 待确认
+        confirmed_by: ""
+        basis: RUN-GATE-01 仅覆盖 /open 前缀；/db-api 前缀未单独观察
+
+coverage_summary:
+  total_features: 13
+  with_source_evidence: 13
+  runtime_verified: 1   # 仅 F-DBAPI-LIST 经 RUN-WALK-01 页面走查验证
+  business_confirmed: 0 # 全部业务确认项均待确认
+
+# 跨模块校对点备忘（归属其他模块事实表，此处仅记录与 DB API 相关的口径）：
+# 1. 开放表白名单三处拦截：① SQL 查询 ExternalDatabaseClient#query→ensureTablesAllowed（含 DB API 调试与运行时）② upsert 写入 upsertRelational/RelationalBatch/upsertMongo ③ NL2Data schema 过滤 DatabaseInstanceService#filterSchemaToEnabled。
+# 2. 已知边界：数据库实例「结构浏览」的 preview/query 对 Redis/Mongo 不受 enabledTables 白名单约束（preview 表名仅做标识符合法性校验）——属 F-DBINST 模块行为，与 DB API 用户「白名单仅约束 DB API 执行链路」的理解相关，需在手册中如实提示（后端探索疑点 2）。
+# 3. Redis 缓存已迁正式接口（V18 迁移：official_apis.redis_config 增加、db_apis.redis_config 删除）；db-api 页面文案仍出现「Redis 缓存配置」字样但无表单（前端探索疑点 3）——文案过期，DB API 当前无 Redis 缓存能力。

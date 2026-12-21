@@ -1,0 +1,2063 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forge · UI 原型画板 v2.0</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="prototype.css">
+<style>
+/* ---------- 画板工作台自身的样式 ---------- */
+body { background: var(--surface-canvas); }
+
+.pv-topbar {
+  position: sticky; top: 0; z-index: var(--z-sticky);
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-7);
+  padding: var(--space-5) var(--space-9);
+  background: var(--surface-default); border-bottom: 1px solid var(--border-subtle);
+}
+.pv-title { display: flex; align-items: center; gap: var(--space-5); }
+.pv-mark {
+  width: 26px; height: 26px; border-radius: var(--radius-sm);
+  background: var(--control-primary-bg);
+  display: flex; align-items: center; justify-content: center;
+  color: var(--control-primary-fg);
+  font-family: var(--font-mono); font-weight: var(--font-weight-medium); font-size: var(--text-md);
+  letter-spacing: 0;
+}
+.pv-title h1 { font-size: var(--font-size-lg); font-weight: var(--font-weight-bold); letter-spacing: var(--tracking-tight); }
+.pv-title p { font-size: var(--font-size-sm); color: var(--text-tertiary); margin-top: 1px; }
+.pv-tools { display: flex; align-items: center; gap: var(--space-4); }
+
+.pv-index {
+  display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap;
+  padding: var(--space-5) var(--space-9);
+  background: var(--surface-inset); border-bottom: 1px solid var(--border-hairline);
+}
+.pv-index a {
+  display: inline-flex; align-items: center; gap: var(--space-3);
+  height: 26px; padding: 0 var(--space-5); border-radius: var(--radius-full);
+  border: 1px solid var(--border-default); background: var(--surface-default);
+  font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold);
+  color: var(--text-secondary); text-decoration: none;
+}
+.pv-index a:hover { border-color: var(--brand); color: var(--brand-text); text-decoration: none; }
+.pv-index a b { font-family: var(--font-mono); font-size: var(--font-size-2xs); color: var(--text-tertiary); }
+
+.pv-grid { padding: var(--space-9); display: flex; flex-direction: column; gap: var(--space-11); }
+.pv-board { display: flex; flex-direction: column; gap: var(--space-5); scroll-margin-top: 84px; }
+.pv-caption { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-7); }
+.pv-caption-left h2 { font-size: var(--font-size-2xl); font-weight: var(--font-weight-black); letter-spacing: var(--tracking-tighter); display: flex; align-items: center; gap: var(--space-5); }
+.pv-caption-left h2 .n {
+  font-family: var(--font-mono); font-size: var(--font-size-md);
+  color: var(--brand-text); background: var(--brand-subtle);
+  padding: 2px 8px; border-radius: var(--radius-sm);
+}
+.pv-caption-left p { font-size: var(--font-size-md); color: var(--text-tertiary); margin-top: var(--space-3); max-width: 86ch; line-height: var(--line-height-snug); }
+.pv-caption-left p code { font-family: var(--font-mono); font-size: var(--font-size-sm); color: var(--brand-text); }
+.pv-caption-right { display: flex; align-items: center; gap: var(--space-3); flex: none; flex-wrap: wrap; max-width: 420px; justify-content: flex-end; }
+
+.pv-notes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-5); }
+.pv-note { padding: var(--space-5) var(--space-6); border-radius: var(--radius-lg); border: 1px solid var(--border-subtle); background: var(--surface-default); }
+.pv-note strong { display: block; font-size: var(--font-size-md); font-weight: var(--font-weight-bold); margin-bottom: var(--space-3); display: flex; align-items: center; gap: var(--space-3); }
+.pv-note strong::before { content: ''; width: 3px; height: 13px; border-radius: 2px; background: var(--brand); }
+.pv-note p { font-size: var(--font-size-sm); color: var(--text-secondary); line-height: var(--line-height-normal); margin: 0; }
+
+.ico { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.ico--thin { stroke-width: 1.8; }
+</style>
+</head>
+<body>
+
+<!-- ========================= 图标库 ========================= -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-server" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h.01M6 17.5h.01"/></symbol>
+  <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></symbol>
+  <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5"/><path d="M3 12c0 1.7 4 3 9 3s9-1.3 9-3"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.5 9a9 9 0 0 1 14.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0 0 20.5 15"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M2 12h20M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18"/></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3 1.9 5.1 5.1 1.9-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M18 16.5l.7 1.5 1.5.7-1.5.7-.7 1.5-.7-1.5-1.5-.7 1.5-.7z"/></symbol>
+  <symbol id="i-database" viewBox="0 0 24 24"><path d="M12 2 3 6.5v11L12 22l9-4.5v-11z"/><path d="M12 12v10M12 12 3 6.5M12 12l9-5.5"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></symbol>
+  <symbol id="i-x-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="m6 3 14 9-14 9z"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24"><path d="m5 8 4 4-4 4M13 16h6"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 9 5-9 5-9-5z"/><path d="m3 12 9 5 9-5M3 17l9 5 9-5"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7z"/><path d="M12 12v10M12 12 3 7M12 12l9-5"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><path d="M3 4h18l-7 8v7l-4-2v-5z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7L12 5"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7L12 19"/></symbol>
+  <symbol id="i-git-branch" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="8" r="3"/><path d="M6 9v6M18 11c0 4-4 4-6 4H9"/></symbol>
+  <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></symbol>
+</svg>
+
+<!-- ========================= 顶栏 ========================= -->
+<header class="pv-topbar">
+  <div class="pv-title">
+    <div class="pv-mark">F</div>
+    <div>
+      <h1>Forge · UI 原型画板</h1>
+      <p>9 张画板 · 1440 × 900 · 基于现有 9 个页面信息架构重绘</p>
+    </div>
+  </div>
+  <div class="pv-tools">
+    <div class="seg" id="scaleSeg">
+      <button data-scale="0.5">50%</button>
+      <button data-scale="0.72" class="is-active">72%</button>
+      <button data-scale="1">100%</button>
+    </div>
+    <button class="btn btn--secondary btn--sm" id="themeToggle" type="button">
+      <svg class="ico" width="14" height="14"><use href="#i-moon"/></svg>
+      <span id="themeLabel">深色</span>
+    </button>
+  </div>
+</header>
+
+<nav class="pv-index">
+  <a href="#b1"><b>01</b>全局框架与概览</a>
+  <a href="#b2"><b>02</b>Mock 接口工作台</a>
+  <a href="#b3"><b>03</b>正式接口上架</a>
+  <a href="#b4"><b>04</b>调用追踪</a>
+  <a href="#b5"><b>05</b>API 编排画布</a>
+  <a href="#b6"><b>06</b>NL2DATA 控制台</a>
+  <a href="#b7"><b>07</b>定时任务</a>
+  <a href="#b8"><b>08</b>数据库实例</a>
+  <a href="#b9"><b>09</b>模型管理</a>
+</nav>
+
+<div class="pv-grid">
+
+  <!-- ==================================================================== -->
+  <!-- 01 全局框架与概览 -->
+  <!-- ==================================================================== -->
+  <section class="pv-board" id="b1">
+    <div class="pv-caption">
+      <div class="pv-caption-left">
+        <h2><span class="n">01</span>全局框架与概览</h2>
+        <p>重绘 <code>layout.tsx</code> + <code>Sidebar.tsx</code>。侧栏由 260px 收窄至 240px；新增 <code>⌘K</code> 命令面板解决 9 个一级页面的查找问题；顶部新增面包屑，取代旧版只有 logo + 环境标签的页头。</p>
+      </div>
+      <div class="pv-caption-right">
+        <span class="badge badge--outline">全局外壳</span>
+        <span class="tag">含命令面板</span>
+      </div>
+    </div>
+
+    <div class="pv-notes">
+      <div class="pv-note"><strong>侧栏状态</strong><p>旧版侧栏底部的「系统状态」卡片与页头「PROD-ENV」标签重复表达环境信息，改为：页头保留环境胶囊，侧栏底部只留运行节点信息。</p></div>
+      <div class="pv-note"><strong>当前项指示</strong><p>旧版靠白底 + 阴影环表达选中，在浅灰侧栏上对比弱。改为品牌色底 + 左侧 2px 竖条 + 图标染色，三重编码。</p></div>
+      <div class="pv-note"><strong>计数徽章</strong><p>侧栏补上各模块条目数，让用户在跳转前就知道规模，减少无意义点击。</p></div>
+    </div>
+
+    <div class="board-frame">
+      <div class="board">
+        <header class="app-header" data-crumb="概览"></header>
+        <div class="app-body">
+          <aside class="app-sidebar" data-nav="mock"></aside>
+          <main class="app-main">
+            <div class="page-head">
+              <div>
+                <h1>概览</h1>
+                <div class="sub">本地节点 · 最近同步 08:14 · 共 128 个 Mock 接口 / 96 个正式接口</div>
+              </div>
+              <div class="page-head-actions">
+                <button class="btn btn--secondary"><svg class="ico" width="15" height="15"><use href="#i-download"/></svg>导出配置</button>
+                <button class="btn btn--primary"><svg class="ico" width="15" height="15"><use href="#i-plus"/></svg>新建接口</button>
+              </div>
+            </div>
+
+            <div class="databar">
+              <div class="databar-cell">
+                <span class="k">接口总数</span>
+                <span class="v">128</span>
+                <span class="d">本周 +12</span>
+              </div>
+              <div class="databar-cell">
+                <span class="k">今日调用</span>
+                <span class="v">42.6<small>k</small></span>
+                <span class="d">环比 −3.2%</span>
+              </div>
+              <div class="databar-cell">
+                <span class="k">P95 耗时</span>
+                <span class="v">86<small>ms</small></span>
+                <span class="d">近 1 小时</span>
+              </div>
+              <div class="databar-cell">
+                <span class="k">错误率</span>
+                <span class="v">0.42<small>%</small></span>
+                <span class="d" style="color:var(--danger-text)">高于阈值 0.1%</span>
+              </div>
+            </div>
+
+            <div class="workbench">
+              <section class="pane grow">
+                <div class="pane-head pane-head--row">
+                  <div class="pane-title">最近调用 <span class="n">1 小时内</span></div>
+                  <button class="btn btn--ghost btn--xs"><svg class="ico" width="13" height="13"><use href="#i-arrow-right"/></svg>查看全部追踪</button>
+                </div>
+                <div class="pane-body">
+                  <table class="table table--tight">
+                    <thead><tr><th style="width:64px">方法</th><th>路径</th><th style="width:96px">状态</th><th style="width:80px">耗时</th><th style="width:70px">时间</th></tr></thead>
+                    <tbody>
+                      <tr><td><span class="method method--get">GET</span></td><td class="primary mono sm">/open/api/users/:id</td><td><span class="badge badge--success badge--pill"><i class="dot" style="background:var(--success-solid)"></i>200</span></td><td class="mono sm num">38 ms</td><td class="mono sm muted">08:14</td></tr>
+                      <tr><td><span class="method method--post">POST</span></td><td class="primary mono sm">/open/api/orders</td><td><span class="badge badge--success badge--pill"><i class="dot" style="background:var(--success-solid)"></i>201</span></td><td class="mono sm num">126 ms</td><td class="mono sm muted">08:13</td></tr>
+                      <tr><td><span class="method method--put">PUT</span></td><td class="primary mono sm">/open/api/users/:id</td><td><span class="badge badge--danger badge--pill"><i class="dot" style="background:var(--danger-solid)"></i>504</span></td><td class="mono sm num">30.0 s</td><td class="mono sm muted">08:11</td></tr>
+                      <tr><td><span class="method method--get">GET</span></td><td class="primary mono sm">/open/api/products</td><td><span class="badge badge--success badge--pill"><i class="dot" style="background:var(--success-solid)"></i>200</span></td><td class="mono sm num">54 ms</td><td class="mono sm muted">08:10</td></tr>
+                      <tr><td><span class="method method--delete">DELETE</span></td><td class="primary mono sm">/open/api/cache/:key</td><td><span class="badge badge--warning badge--pill"><i class="dot" style="background:var(--warning-solid)"></i>401</span></td><td class="mono sm num">9 ms</td><td class="mono sm muted">08:08</td></tr>
+                      <tr><td><span class="method method--post">POST</span></td><td class="primary mono sm">/open/api/nl2sql</td><td><span class="badge badge--success badge--pill"><i class="dot" style="background:var(--success-solid)"></i>200</span></td><td class="mono sm num">1.24 s</td><td class="mono sm muted">08:06</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              <aside class="pane" style="width:300px;flex:none">
+                <div class="pane-head"><div class="pane-title">快捷入口</div></div>
+                <div class="pane-body pane-body--pad stack stack-4">
+                  <button class="btn btn--secondary" style="justify-content:flex-start;width:100%"><svg class="ico" width="15" height="15"><use href="#i-server"/></svg>新建 Mock 接口</button>
+                  <button class="btn btn--secondary" style="justify-content:flex-start;width:100%"><svg class="ico" width="15" height="15"><use href="#i-db"/></svg>新建 DB API</button>
+                  <button class="btn btn--secondary" style="justify-content:flex-start;width:100%"><svg class="ico" width="15" height="15"><use href="#i-refresh"/></svg>新建编排流程</button>
+                  <div style="height:1px;background:var(--border-hairline);margin:var(--space-2) 0"></div>
+                  <div class="field-label">待处理事项</div>
+                  <div class="banner banner--warning" style="padding:var(--space-4) var(--space-5)">
+                    <svg class="ico" width="15" height="15"><use href="#i-alert"/></svg>
+                    <div><strong>3 个实例连接失败</strong>数据库实例「order-prod」等 3 个连接验证未通过。</div>
+                  </div>
+                  <div class="banner banner--info" style="padding:var(--space-4) var(--space-5)">
+                    <svg class="ico" width="15" height="15"><use href="#i-info"/></svg>
+                    <div><strong>2 个定时任务最近失败</strong>「用户同步」连续失败 3 次。</div>
+                  </div>
+                </div>
+              </aside>
+            </div>
+          </main>
+        </div>
+
+        <!-- 命令面板 -->
+        <div class="overlay"></div>
+        <div class="cmd-palette">
+          <div class="cmd-palette-input">
+            <svg class="ico" width="17" height="17" style="color:var(--text-tertiary)"><use href="#i-search"/></svg>
+            <input placeholder="users" readonly>
+            <kbd style="font-family:var(--font-mono);font-size:var(--font-size-xs);color:var(--text-disabled);border:1px solid var(--border-hairline);border-radius:var(--radius-xs);padding:1px 5px">ESC</kbd>
+          </div>
+          <div class="cmd-list">
+            <div class="cmd-group-label">接口 · 4 条命中</div>
+            <div class="cmd-row is-active">
+              <span class="method method--get">GET</span>
+              <span class="mono">/mock/api/users/:id</span>
+              <span class="tag" style="margin-left:auto">用户中心</span>
+            </div>
+            <div class="cmd-row">
+              <span class="method method--put">PUT</span>
+              <span class="mono">/mock/api/users/:id</span>
+              <span class="tag" style="margin-left:auto">用户中心</span>
+            </div>
+            <div class="cmd-row">
+              <span class="method method--get">GET</span>
+              <span class="mono">/mock/api/users</span>
+              <span class="tag" style="margin-left:auto">用户中心</span>
+            </div>
+            <div class="cmd-row">
+              <span class="method method--delete">DELETE</span>
+              <span class="mono">/mock/api/users/:id/roles</span>
+              <span class="tag" style="margin-left:auto">用户中心</span>
+            </div>
+            <div class="cmd-group-label">页面</div>
+            <div class="cmd-row">
+              <svg class="ico" width="15" height="15"><use href="#i-activity"/></svg>
+              调用追踪
+              <kbd>G T</kbd>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================================================================== -->
+  <!-- 02 Mock 接口工作台 -->
+  <!-- ==================================================================== -->
+  <section class="pv-board" id="b2">
+    <div class="pv-caption">
+      <div class="pv-caption-left">
+        <h2><span class="n">02</span>Mock 接口工作台</h2>
+        <p>核心页面，对应 <code>src/app/page.tsx</code>。旧版左栏 340px，在 1440 宽下主编辑区只剩约 780px，表单两列挤压。新版左栏收至 320px，主面板表单改为显式两列栅格，并把「保存配置」从页头右侧的孤立按钮改为页头动作组 + 底部粘性操作条。</p>
+      </div>
+      <div class="pv-caption-right">
+        <span class="tag">核心页</span>
+        <span class="badge badge--outline">双栏工作台</span>
+      </div>
+    </div>
+
+    <div class="pv-notes">
+      <div class="pv-note"><strong>列表项层级</strong><p>旧版每行塞入开关 + 方法 + 名称 + 路径 + 复制按钮 + 最多 4 个标签，视觉噪音大。新版：开关与复制按钮默认降低对比度，悬停才提升，标签最多显示 3 个。</p></div>
+      <div class="pv-note"><strong>启用开关语义</strong><p>旧版用绿色表示「启用」，与成功色撞车。新版改用品牌色——启用是「已开启的交互状态」，不是「成功」。</p></div>
+      <div class="pv-note"><strong>禁用项可读性</strong><p>禁用接口整行降低不透明度但保留对比度，避免旧版仅靠灰化导致服务下线后无法辨认。</p></div>
+    </div>
+
+    <div class="board-frame">
+      <div class="board">
+        <header class="app-header" data-crumb="Mock 接口"></header>
+        <div class="app-body">
+          <aside class="app-sidebar" data-nav="mock"></aside>
+          <main class="app-main">
+            <div class="workbench">
+
+              <!-- 列表栏 -->
+              <aside class="pane" style="width:320px;flex:none">
+                <div class="pane-head">
+                  <div class="pane-head--row" style="padding:0;border:0">
+                    <div class="pane-title">接口列表 <span class="n">128</span></div>
+                    <button class="btn btn--secondary btn--xs"><svg class="ico" width="12" height="12"><use href="#i-plus"/></svg>新建</button>
+                  </div>
+                  <div style="position:relative">
+                    <svg class="ico" width="14" height="14" style="position:absolute;left:11px;top:20px;transform:translateY(-50%);color:var(--text-tertiary)"><use href="#i-search"/></svg>
+                    <input class="input" style="padding-left:34px" placeholder="搜索名称或路径…">
+                  </div>
+                  <div class="seg seg--fill seg--sm">
+                    <button class="is-active">全部</button>
+                    <button>GET</button>
+                    <button>POST</button>
+                    <button>PUT</button>
+                    <button>DELETE</button>
+                  </div>
+                </div>
+                <div class="pane-body">
+                  <div class="list">
+                    <div class="group-head">
+                      <span class="left"><svg class="ico" width="11" height="11" style="transform:rotate(90deg)"><use href="#i-chevron-right"/></svg>用户中心</span>
+                      <span class="hstack hstack-3"><span class="n">42</span><svg class="ico" width="12" height="12" style="color:var(--text-tertiary)"><use href="#i-settings"/></svg></span>
+                    </div>
+
+                    <div class="row-item is-active">
+                      <span class="switch"><input type="checkbox" checked><span class="switch-track"></span></span>
+                      <span class="method method--get">GET</span>
+                      <div class="row-item-body">
+                        <div class="row-item-title"><span>获取用户详情</span></div>
+                        <div class="row-item-sub"><span class="prefix" style="color:var(--brand-text)">/mock</span><span>/api/users/:id</span></div>
+                        <div class="row-item-tags">
+                          <span class="tag">用户中心</span>
+                          <span class="tag">RESTFUL</span>
+                          <span class="tag">120ms</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="row-item">
+                      <span class="switch"><input type="checkbox" checked><span class="switch-track"></span></span>
+                      <span class="method method--post">POST</span>
+                      <div class="row-item-body">
+                        <div class="row-item-title"><span>创建用户</span></div>
+                        <div class="row-item-sub"><span class="prefix" style="color:var(--brand-text)">/mock</span><span>/api/users</span></div>
+                        <div class="row-item-tags"><span class="tag">用户中心</span></div>
+                      </div>
+                    </div>
+
+                    <div class="row-item" style="opacity:.6">
+                      <span class="switch"><input type="checkbox"><span class="switch-track"></span></span>
+                      <span class="method method--delete">DELETE</span>
+                      <div class="row-item-body">
+                        <div class="row-item-title"><span>删除用户角色</span></div>
+                        <div class="row-item-sub"><span class="prefix" style="color:var(--brand-text)">/mock</span><span>/api/users/:id/roles</span></div>
+                        <div class="row-item-tags"><span class="tag">用户中心</span><span class="tag">RESTFUL</span></div>
+                      </div>
+                    </div>
+
+                    <div class="group-head">
+                      <span class="left"><svg class="ico" width="11" height="11" style="transform:rotate(90deg)"><use href="#i-chevron-right"/></svg>订单服务</span>
+                      <span class="hstack hstack-3"><span class="n">31</span><svg class="ico" width="12" height="12" style="color:var(--text-tertiary)"><use href="#i-settings"/></svg></span>
+                    </div>
+
+                    <div class="row-item">
+                      <span class="switch"><input type="checkbox" checked><span class="switch-track"></span></span>
+                      <span class="method method--post">POST</span>
+                      <div class="row-item-body">
+                        <div class="row-item-title"><span>创建订单</span></div>
+                        <div class="row-item-sub"><span class="prefix" style="color:var(--brand-text)">/mock</span><span>/api/orders</span></div>
+                        <div class="row-item-tags"><span class="tag">订单服务</span><span class="tag">流式</span></div>
+                      </div>
+                    </div>
+
+                    <div class="row-item">
+                      <span class="switch"><input type="checkbox" checked><span class="switch-track"></span></span>
+                      <span class="method method--patch">PATCH</span>
+                      <div class="row-item-body">
+                        <div class="row-item-title"><span>更新订单状态</span></div>
+                        <div class="row-item-sub"><span class="prefix" style="color:var(--brand-text)">/mock</span><span>/api/orders/:id/status</span></div>
+                        <div class="row-item-tags"><span class="tag">订单服务</span><span class="tag">RESTFUL</span></div>
+                      </div>
+                    </div>
+
+                    <div class="group-head">
+                      <span class="left"><svg class="ico" width="11" height="11"><use href="#i-chevron-right"/></svg>未分组</span>
+                      <span class="hstack hstack-3"><span class="n">7</span></span>
+                    </div>
+                  </div>
+                </div>
+              </aside>
+
+              <!-- 编辑主面板 -->
+              <section class="pane grow">
+                <div class="pane-head pane-head--row">
+                  <div class="hstack hstack-6">
+                    <div class="stack stack-2">
+                      <div class="hstack hstack-4">
+                        <strong style="font-size:var(--font-size-xl);font-weight:600;letter-spacing:var(--tracking-tighter)">获取用户详情</strong>
+                        <span class="badge badge--success badge--pill"><i class="dot" style="background:var(--success-solid)"></i>已启用</span>
+                      </div>
+                      <div class="hstack hstack-3 sm muted">
+                        <svg class="ico" width="11" height="11"><use href="#i-layers"/></svg>用户中心
+                        <span style="color:var(--text-disabled)">·</span>
+                        <span class="mono">GET /mock/api/users/:id</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="hstack hstack-5">
+                    <div class="seg">
+                      <button class="is-active">配置设计</button>
+                      <button>运行调试</button>
+                      <button>依赖关系</button>
+                    </div>
+                    <button class="btn btn--ghost btn--icon" title="删除"><svg class="ico" width="17" height="17" style="color:var(--danger)"><use href="#i-trash"/></svg></button>
+                    <button class="btn btn--primary"><svg class="ico" width="15" height="15"><use href="#i-save"/></svg>保存配置</button>
+                  </div>
+                </div>
+
+                <div class="pane-body pane-body--pad stack stack-7">
+                  <div class="form-section">
+                    <div class="form-section-head">
+                      <svg class="ico" width="15" height="15" style="color:var(--brand)"><use href="#i-server"/></svg>
+                      <strong>基础信息</strong>
+                      <span class="hint">路径支持 :param 形式的路径参数</span>
+                    </div>
+                    <div class="form-grid">
+                      <div class="field">
+                        <label>接口名称</label>
+                        <input class="input" value="获取用户详情">
+                      </div>
+                      <div class="field">
+                        <label>所属分组</label>
+                        <select class="select"><option>用户中心</option><option>订单服务</option><option>未分组</option></select>
+                      </div>
+                      <div class="field span-2">
+                        <label>接口路径</label>
+                        <div style="position:relative">
+                          <span class="mono sm" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--brand-text)">/mock</span>
+                          <input class="input mono" style="padding-left:58px" value="/api/users/:id">
+                        </div>
+                        <span class="hint">最终地址：<span class="mono">http://127.0.0.1:3000/mock/api/users/:id</span></span>
+                      </div>
+                      <div class="field">
+                        <label>请求方式</label>
+                        <div class="hstack hstack-5" style="height:38px">
+                          <label class="check"><input type="radio" name="m1" checked>GET</label>
+                          <label class="check"><input type="radio" name="m1">POST</label>
+                          <label class="check"><input type="radio" name="m1">PUT</label>
+                          <label class="check"><input type="radio" name="m1">DELETE</label>
+                        </div>
+                      </div>
+                      <div class="field">
+                        <label>响应延迟 <span class="hint" style="font-weight:400">毫秒</span></label>
+                        <input class="input mono" value="120">
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="form-section">
+                    <div class="form-section-head">
+                      <svg class="ico" width="15" height="15" style="color:var(--brand)"><use href="#i-link"/></svg>
+                      <strong>请求参数</strong>
+                      <span class="hint">取消勾选可从响应中排除该参数</span>
+                      <button class="btn btn--subtle btn--xs" style="margin-left:auto"><svg class="ico" width="12" height="12"><use href="#i-plus"/></svg>添加参数</button>
+                    </div>
+                    <div class="kv">
+                      <div class="kv-row">
+                        <span class="kv-check"><span class="on"></span></span>
+                        <input class="key" value="id" readonly>
+                        <input value="1024（路径参数）" readonly>
+                        <span class="kv-check"><svg class="ico" width="13" height="13" style="color:var(--text-tertiary)"><use href="#i-x"/></svg></span>
+                      </div>
+                      <div class="kv-row">
+                        <span class="kv-check"><span class="on"></span></span>
+                        <input class="key" value="status" readonly>
+                        <input value="$param.status" readonly>
+                        <span class="kv-check"><svg class="ico" width="13" height="13" style="color:var(--text-tertiary)"><use href="#i-x"/></svg></span>
+                      </div>
+                      <div class="kv-row">
+                        <span class="kv-check"><span></span></span>
+                        <input class="key" placeholder="键名" readonly>
+                        <input placeholder="值 或 $param.键名" readonly>
+                        <span class="kv-check"></span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="form-section">
+                    <div class="form-section-head">
+                      <svg class="ico" width="15" height="15" style="color:var(--brand)"><use href="#i-terminal"/></svg>
+                      <strong>响应配置</strong>
+                      <span class="hint">支持 JSON / 模板变量</span>
+                    </div>
+                    <div class="form-grid">
+                      <div class="field">
+                        <label>响应状态码</label>
+                        <select class="select"><option>200 OK</option><option>201 Created</option><option>400 Bad Request</option></select>
+                      </div>
+                      <div class="field">
+                        <label>Content-Type</label>
+                        <select class="select"><option>application/json</option><option>text/event-stream</option></select>
+                      </div>
+                    </div>
+                    <pre class="code" style="margin-top:var(--space-5)"><span class="p">{</span>
+  <span class="k">"code"</span><span class="p">:</span> <span class="n">0</span><span class="p">,</span>
+  <span class="k">"data"</span><span class="p">:</span> <span class="p">{</span>
+    <span class="k">"id"</span><span class="p">:</span> <span class="s">"$param.id"</span><span class="p">,</span>
+    <span class="k">"name"</span><span class="p">:</span> <span class="s">"张三"</span><span class="p">,</span>
+    <span class="k">"roles"</span><span class="p">:</span> <span class="p">[</span><span class="s">"admin"</span><span class="p">]</span>
+  <span class="p">}</span>
+<span class="p">}</span></pre>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </main>
+        </div>
+        <div class="toast">
+          <svg class="ico" width="16" height="16"><use href="#i-check-circle"/></svg>
+          <div><strong>接口更新成功</strong><span>配置已同步到本地节点。</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================================================================== -->
+  <!-- 03 正式接口上架 -->
+  <!-- ==================================================================== -->
+  <section class="pv-board" id="b3">
+    <div class="pv-caption">
+      <div class="pv-caption-left">
+        <h2><span class="n">03</span>正式接口上架</h2>
+        <p>对应 <code>src/app/official-api/page.tsx</code>。旧版用 div 拼的伪表格（<code>.listHeader</code> + <code>.row</code> + <code>.rowActions</code>），列对齐靠 flex 猜，且无表头语义。新版改为真表格 + 可排序表头，并把「来源」标签统一为中性描边样式。</p>
+      </div>
+      <div class="pv-caption-right">
+        <span class="badge badge--outline">列表页</span>
+        <span class="tag">表格语义化</span>
+      </div>
+    </div>
+
+    <div class="pv-notes">
+      <div class="pv-note"><strong>来源不再是六种颜色</strong><p>旧版 Mock / DB API / API 转发 / 定时任务 / 数据库实例 / Redis 各用一种色，与状态色混战。新版：来源只用中性描边标签，颜色预算留给状态。</p></div>
+      <div class="pv-note"><strong>版本与状态分离</strong><p>旧版把 <code>versionChip</code> 与 <code>esChip</code> 并排，语义不清。新版拆成「版本」列与「上架状态」列，状态带圆点双重编码。</p></div>
+      <div class="pv-note"><strong>行内操作收敛</strong><p>旧版每行 4 个图标按钮 + 2 个链接。新版保留 1 个主操作 + 溢出菜单，降低误点。</p></div>
+    </div>
+
+    <div class="board-frame">
+      <div class="board">
+        <header class="app-header" data-crumb="正式接口"></header>
+        <div class="app-body">
+          <aside class="app-sidebar" data-nav="official"></aside>
+          <main class="app-main">
+            <div class="page-head">
+              <div>
+                <h1>正式接口</h1>
+                <div class="sub">把 Mock / DB API / API 编排上架为对外可调用的 /open 接口，并管理版本与上架状态。</div>
+              </div>
+              <div class="page-head-actions">
+                <button class="btn btn--secondary"><svg class="ico" width="15" height="15"><use href="#i-git-branch"/></svg>版本记录</button>
+                <button class="btn btn--primary"><svg class="ico" width="15" height="15"><use href="#i-plus"/></svg>上架接口</button>
+              </div>
+            </div>
+
+            <div class="databar">
+              <div class="databar-cell"><span class="k">接口总数</span><span class="v">96</span><span class="d">已上架 88 · 已下架 8</span></div>
+              <div class="databar-cell"><span class="k">对外开放中</span><span class="v">88</span><span class="d">全部可调用</span></div>
+              <div class="databar-cell"><span class="k">今日调用</span><span class="v">42.6<small>k</small></span><span class="d">峰值 1.8k / 分钟</span></div>
+              <div class="databar-cell"><span class="k">被引用不可删除</span><span class="v">3</span><span class="d" style="color:var(--danger-text)">删除前需解除引用</span></div>
+            </div>
+
+            <section class="pane grow">
+              <div class="pane-head pane-head--row">
+                <div class="hstack hstack-4" style="min-width:0">
+                  <div style="position:relative;width:280px">
+                    <svg class="ico" width="14" height="14" style="position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--text-tertiary)"><use href="#i-search"/></svg>
+                    <input class="input" style="padding-left:34px" placeholder="搜索接口名称或路径…">
+                  </div>
+                  <span class="chip is-active">全部来源</span>
+                  <span class="chip">Mock</span>
+                  <span class="chip">DB API</span>
+                  <span class="chip">API 编排</span>
+                  <span class="chip"><svg class="ico" width="12" height="12"><use href="#i-filter"/></svg>更多筛选</span>
+                </div>
+                <span class="sm muted nowrap">共 96 条 · 已选 0 条</span>
+              </div>
+
+              <div class="pane-body">
+                <table class="table">
+                  <thead>
+                    <tr>
+                      <th style="width:36px"><span class="check"><input type="checkbox"></span></th>
+                      <th style="width:64px">方法</th>
+                      <th>接口路径</th>
+                      <th style="width:132px">来源</th>
+                      <th style="width:82px">版本</th>
+                      <th style="width:126px">上架状态</th>
+                      <th style="width:88px">今日调用</th>
+                      <th style="width:80px">操作</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><span class="check"><input type="checkbox"></span></td>
+                      <td><span class="method method--get">GET</span></td>
+                      <td class="primary mono sm">/open/api/users/:id</td>
+                      <td><span class="badge badge--outline">Mock 来源</span></td>
+                      <td><span class="mono sm">v2.4.1</span></td>
+                      <td><span class="badge badge--success badge--pill"><i class="dot" style="background:var(--success-solid)"></i>对外开放中</span></td>
+                      <td class="mono sm num">12,845</td>
+                      <td><button class="btn btn--ghost btn--xs">详情</button></td>
+                    </tr>
+                    <tr>
+                      <td><span class="check"><input type="checkbox"></span></td>
+                      <td><span class="method method--post">POST</span></td>
+                      <td class="primary mono sm">/open/api/orders</td>
+                      <td><span class="badge badge--outline">DB API 来源</span></td>
+                      <td><span class="mono sm">v1.8.0</span></td>
+                      <td><span class="badge badge--success badge--pill"><i class="dot" style="background:var(--success-solid)"></i>对外开放中</span></td>
+                      <td class="mono sm num">3,102</td>
+                      <td><button class="btn btn--ghost btn--xs">详情</button></td>
+                    </tr>
+                    <tr>
+                      <td><span class="check"><input type="checkbox"></span></td>
+                      <td><span class="method method--put">PUT</span></td>
+                      <td class="primary mono sm">/open/api/users/:id</td>
+                      <td><span class="badge badge--outline">API 编排来源</span></td>
+                      <td><span class="mono sm">v3.0.2</span></td>
+                      <td><span class="badge badge--warning badge--pill"><i class="dot" style="background:var(--warning-solid)"></i>待验证</span></td>
+                      <td class="mono sm num">842</td>
+                      <td><button class="btn btn--ghost btn--xs">详情</button></td>
+                    </tr>
+                    <tr>
+                      <td><span class="check"><input type="checkbox"></span></td>
+                      <td><span class="method method--get">GET</span></td>
+                      <td class="primary mono sm">/open/api/products</td>
+                      <td><span class="badge badge--outline">DB API 来源</span></td>
+                      <td><span class="mono sm">v1.2.4</span></td>
+                      <td><span class="badge badge--success badge--pill"><i class="dot" style="background:var(--success-solid)"></i>对外开放中</span></td>
+                      <td class="mono sm num">8,610</td>
+                      <td><button class="btn btn--ghost btn--xs">详情</button></td>
+                    </tr>
+                    <tr>
+                      <td><span class="check"><input type="checkbox"></span></td>
+                      <td><span class="method method--patch">PATCH</span></td>
+                      <td class="primary mono sm">/open/api/orders/:id/status</td>
+                      <td><span class="badge badge--outline">Mock 来源</span></td>
+                      <td><span class="mono sm">v1.0.0</span></td>
+                      <td><span class="badge badge--danger badge--pill"><i class="dot" style="background:var(--danger-solid)"></i>调用异常</span></td>
+                      <td class="mono sm num">36</td>
+                      <td><button class="btn btn--ghost btn--xs">详情</button></td>
+                    </tr>
+                    <tr>
+                      <td><span class="check"><input type="checkbox"></span></td>
+                      <td><span class="method method--delete">DELETE</span></td>
+                      <td class="primary mono sm">/open/api/cache/:key</td>
+                      <td><span class="badge badge--outline">Mock 来源</span></td>
+                      <td><span class="mono sm">v1.1.0</span></td>
+                      <td><span class="badge badge--neutral badge--pill"><i class="dot" style="background:var(--border-strong)"></i>已下架</span></td>
+                      <td class="mono sm num">96</td>
+                      <td><button class="btn btn--ghost btn--xs">详情</button></td>
+                    </tr>
+                    <tr>
+                      <td><span class="check"><input type="checkbox"></span></td>
+                      <td><span class="method method--post">POST</span></td>
+                      <td class="primary mono sm">/open/api/nl2sql</td>
+                      <td><span class="badge badge--outline">API 编排来源</span></td>
+                      <td><span class="mono sm">v2.0.0</span></td>
+                      <td><span class="badge badge--success badge--pill"><i class="dot" style="background:var(--success-solid)"></i>对外开放中</span></td>
+                      <td class="mono sm num">412</td>
+                      <td><button class="btn btn--ghost btn--xs">详情</button></td>
+                    </tr>
+                    <tr>
+                      <td><span class="check"><input type="checkbox"></span></td>
+                      <td><span class="method method--get">GET</span></td>
+                      <td class="primary mono sm">/open/api/metrics/daily</td>
+                      <td><span class="badge badge--outline">DB API 来源</span></td>
+                      <td><span class="mono sm">v1.4.2</span></td>
+                      <td><span class="badge badge--success badge--pill"><i class="dot" style="background:var(--success-solid)"></i>对外开放中</span></td>
+                      <td class="mono sm num">1,208</td>
+                      <td><button class="btn btn--ghost btn--xs">详情</button></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="pane-foot" style="justify-content:space-between">
+                <span class="sm muted">第 1 – 8 条，共 96 条</span>
+                <div class="hstack hstack-3">
+                  <button class="btn btn--secondary btn--sm">上一页</button>
+                  <button class="btn btn--secondary btn--sm">下一页</button>
+                </div>
+              </div>
+            </section>
+          </main>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================================================================== -->
+  <!-- 04 调用追踪 -->
+  <!-- ==================================================================== -->
+  <section class="pv-board" id="b4">
+    <div class="pv-caption">
+      <div class="pv-caption-left">
+        <h2><span class="n">04</span>调用追踪 · 可观测性</h2>
+        <p>对应 <code>src/app/official-trace/page.tsx</code>。旧版统计用一排 <code>.statChip</code>，信息密度低且与筛选条混在一起。新版拆为「统计条 + 筛选条 + 列表」三段，并把调用详情从 <code>.call-detail-drawer</code> 升级为带时间线的抽屉。</p>
+      </div>
+      <div class="pv-caption-right">
+        <span class="badge badge--outline">分析页</span>
+        <span class="tag">含详情抽屉</span>
+      </div>
+    </div>
+
+    <div class="pv-notes">
+      <div class="pv-note"><strong>错误可定位</strong><p>旧版错误只在表格里显示一句 message。新版在抽屉内给出完整调用链路时间线，失败节点默认展开，并按「失败优先」排序。</p></div>
+      <div class="pv-note"><strong>耗时可比</strong><p>所有耗时使用等宽字体 + tabular-nums，纵向对齐后一眼能看出离群值，不再依赖条形图。</p></div>
+      <div class="pv-note"><strong>状态外露</strong><p>状态码分色（2xx 绿 / 3xx 蓝 / 4xx 橙 / 5xx 红），并按 404 与 504 给出不同的排查提示。</p></div>
+    </div>
+
+    <div class="board-frame">
+      <div class="board">
+        <header class="app-header" data-crumb="调用追踪"></header>
+        <div class="app-body">
+          <aside class="app-sidebar" data-nav="trace"></aside>
+          <main class="app-main">
+            <div class="stat-strip">
+              <div class="stat-strip-item"><span class="k">总调用</span><span class="v">42,618</span></div>
+              <div class="stat-strip-divider"></div>
+              <div class="stat-strip-item"><span class="k">成功率</span><span class="v" style="color:var(--success-text)">99.58%</span></div>
+              <div class="stat-strip-divider"></div>
+              <div class="stat-strip-item"><span class="k">P50</span><span class="v">32<small class="mono" style="font-size:var(--font-size-md);font-weight:600"> ms</small></span></div>
+              <div class="stat-strip-item"><span class="k">P95</span><span class="v">86<small class="mono" style="font-size:var(--font-size-md);font-weight:600"> ms</small></span></div>
+              <div class="stat-strip-item"><span class="k">P99</span><span class="v" style="color:var(--warning-text)">412<small class="mono" style="font-size:var(--font-size-md);font-weight:600"> ms</small></span></div>
+              <div class="stat-strip-divider"></div>
+              <div class="stat-strip-item"><span class="k">错误数</span><span class="v" style="color:var(--danger-text)">179</span></div>
+            </div>
+
+            <div class="hstack hstack-4 wrap" style="flex:none">
+              <div class="seg">
+                <button class="is-active">最近 1 小时</button>
+                <button>24 小时</button>
+                <button>7 天</button>
+              </div>
+              <span class="chip">全部接口</span>
+              <span class="chip is-active">全部状态</span>
+              <span class="chip">仅失败</span>
+              <div style="position:relative;width:240px;margin-left:auto">
+                <svg class="ico" width="14" height="14" style="position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--text-tertiary)"><use href="#i-search"/></svg>
+                <input class="input" style="padding-left:34px" placeholder="按 trace id 搜索…">
+              </div>
+              <button class="btn btn--secondary btn--sm"><svg class="ico" width="13" height="13"><use href="#i-refresh"/></svg>刷新</button>
+            </div>
+
+            <div class="workbench">
+              <aside class="pane" style="width:262px;flex:none">
+                <div class="pane-head pane-head--row" style="padding:var(--space-4) var(--space-5)">
+                  <div class="pane-title" style="font-size:var(--font-size-md)">接口</div>
+                  <span class="sm muted">按调用量</span>
+                </div>
+                <div class="pane-body">
+                  <div class="list" style="padding:var(--space-2) 0">
+                    <div class="row-item is-active" style="padding-left:var(--space-4)">
+                      <div class="row-item-body">
+                        <div class="row-item-title"><span class="mono sm">GET /users/:id</span></div>
+                        <div class="hstack hstack-3 sm muted"><span class="mono num">12,845</span><span>·</span><span style="color:var(--success-text)" class="mono">99.9%</span></div>
+                      </div>
+                    </div>
+                    <div class="row-item" style="padding-left:var(--space-4)">
+                      <div class="row-item-body">
+                        <div class="row-item-title"><span class="mono sm">POST /orders</span></div>
+                        <div class="hstack hstack-3 sm muted"><span class="mono num">3,102</span><span>·</span><span style="color:var(--warning-text)" class="mono">97.2%</span></div>
+                      </div>
+                    </div>
+                    <div class="row-item" style="padding-left:var(--space-4)">
+                      <div class="row-item-body">
+                        <div class="row-item-title"><span class="mono sm">PUT /users/:id</span></div>
+                        <div class="hstack hstack-3 sm muted"><span class="mono num">842</span><span>·</span><span style="color:var(--danger-text)" class="mono">88.4%</span></div>
+                      </div>
+                    </div>
+                    <div class="row-item" style="padding-left:var(--space-4)">
+                      <div class="row-item-body">
+                        <div class="row-item-title"><span class="mono sm">GET /products</span></div>
+                        <div class="hstack hstack-3 sm muted"><span class="mono num">8,610</span><span>·</span><span style="color:var(--success-text)" class="mono">99.9%</span></div>
+                      </div>
+                    </div>
+                    <div class="row-item" style="padding-left:var(--space-4)">
+                      <div class="row-item-body">
+                        <div class="row-item-title"><span class="mono sm">POST /nl2sql</span></div>
+                        <div class="hstack hstack-3 sm muted"><span class="mono num">412</span><span>·</span><span style="color:var(--success-text)" class="mono">99.0%</span></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </aside>
+
+              <section class="pane grow">
+                <div class="pane-body">
+                  <table class="table table--tight">
+                    <thead>
+                      <tr>
+                        <th style="width:66px">状态</th>
+                        <th style="width:62px">方法</th>
+                        <th>路径</th>
+                        <th style="width:74px">耗时</th>
+                        <th style="width:118px">来源 IP</th>
+                        <th style="width:64px">链路</th>
+                        <th style="width:66px">时间</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr class="is-selected">
+                        <td><span class="badge badge--success badge--pill"><i class="dot" style="background:var(--success-solid)"></i>200</span></td>
+                        <td><span class="method method--get">GET</span></td>
+                        <td class="primary mono sm">/open/api/users/:id</td>
+                        <td class="mono sm num">38 ms</td>
+                        <td class="mono sm muted">10.12.3.41</td>
+                        <td><span class="tag"><svg class="ico" width="10" height="10"><use href="#i-layers"/></svg>4</span></td>
+                        <td class="mono sm muted">08:14:22</td>
+                      </tr>
+                      <tr>
+                        <td><span class="badge badge--danger badge--pill"><i class="dot" style="background:var(--danger-solid)"></i>504</span></td>
+                        <td><span class="method method--put">PUT</span></td>
+                        <td class="primary mono sm">/open/api/users/:id</td>
+                        <td class="mono sm num" style="color:var(--danger-text)">30.0 s</td>
+                        <td class="mono sm muted">10.12.3.18</td>
+                        <td><span class="tag"><svg class="ico" width="10" height="10"><use href="#i-layers"/></svg>3</span></td>
+                        <td class="mono sm muted">08:11:07</td>
+                      </tr>
+                      <tr>
+                        <td><span class="badge badge--success badge--pill"><i class="dot" style="background:var(--success-solid)"></i>201</span></td>
+                        <td><span class="method method--post">POST</span></td>
+                        <td class="primary mono sm">/open/api/orders</td>
+                        <td class="mono sm num">126 ms</td>
+                        <td class="mono sm muted">10.12.3.41</td>
+                        <td><span class="tag"><svg class="ico" width="10" height="10"><use href="#i-layers"/></svg>6</span></td>
+                        <td class="mono sm muted">08:13:51</td>
+                      </tr>
+                      <tr>
+                        <td><span class="badge badge--warning badge--pill"><i class="dot" style="background:var(--warning-solid)"></i>401</span></td>
+                        <td><span class="method method--delete">DELETE</span></td>
+                        <td class="primary mono sm">/open/api/cache/:key</td>
+                        <td class="mono sm num">9 ms</td>
+                        <td class="mono sm muted">10.12.7.9</td>
+                        <td><span class="tag"><svg class="ico" width="10" height="10"><use href="#i-layers"/></svg>2</span></td>
+                        <td class="mono sm muted">08:08:33</td>
+                      </tr>
+                      <tr>
+                        <td><span class="badge badge--success badge--pill"><i class="dot" style="background:var(--success-solid)"></i>200</span></td>
+                        <td><span class="method method--get">GET</span></td>
+                        <td class="primary mono sm">/open/api/products</td>
+                        <td class="mono sm num">54 ms</td>
+                        <td class="mono sm muted">10.12.3.22</td>
+                        <td><span class="tag"><svg class="ico" width="10" height="10"><use href="#i-layers"/></svg>3</span></td>
+                        <td class="mono sm muted">08:10:12</td>
+                      </tr>
+                      <tr>
+                        <td><span class="badge badge--success badge--pill"><i class="dot" style="background:var(--success-solid)"></i>200</span></td>
+                        <td><span class="method method--post">POST</span></td>
+                        <td class="primary mono sm">/open/api/nl2sql</td>
+                        <td class="mono sm num">1.24 s</td>
+                        <td class="mono sm muted">10.12.3.41</td>
+                        <td><span class="tag"><svg class="ico" width="10" height="10"><use href="#i-layers"/></svg>5</span></td>
+                        <td class="mono sm muted">08:06:48</td>
+                      </tr>
+                      <tr>
+                        <td><span class="badge badge--success badge--pill"><i class="dot" style="background:var(--success-solid)"></i>200</span></td>
+                        <td><span class="method method--get">GET</span></td>
+                        <td class="primary mono sm">/open/api/metrics/daily</td>
+                        <td class="mono sm num">210 ms</td>
+                        <td class="mono sm muted">10.12.7.9</td>
+                        <td><span class="tag"><svg class="ico" width="10" height="10"><use href="#i-layers"/></svg>4</span></td>
+                        <td class="mono sm muted">08:05:02</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </div>
+          </main>
+        </div>
+
+        <!-- 详情抽屉 -->
+        <div class="overlay" style="background:var(--surface-scrim)"></div>
+        <div class="drawer">
+          <div class="drawer-head">
+            <div>
+              <div class="hstack hstack-4">
+                <span class="badge badge--success badge--pill"><i class="dot" style="background:var(--success-solid)"></i>200</span>
+                <div class="drawer-title">调用详情</div>
+              </div>
+              <div class="drawer-sub">trace_8f3a91c2 · 2026-10-13 08:14:22</div>
+            </div>
+            <button class="btn btn--ghost btn--icon"><svg class="ico" width="17" height="17"><use href="#i-x"/></svg></button>
+          </div>
+          <div class="drawer-body stack stack-7">
+            <div class="stat-strip" style="gap:var(--space-7);padding:var(--space-4) var(--space-5)">
+              <div class="stat-strip-item"><span class="k">总耗时</span><span class="v" style="font-size:var(--font-size-2xl)">38<small class="mono" style="font-size:var(--font-size-sm);font-weight:600"> ms</small></span></div>
+              <div class="stat-strip-divider"></div>
+              <div class="stat-strip-item"><span class="k">响应大小</span><span class="v" style="font-size:var(--font-size-2xl)">1.2<small class="mono" style="font-size:var(--font-size-sm);font-weight:600"> KB</small></span></div>
+              <div class="stat-strip-divider"></div>
+              <div class="stat-strip-item"><span class="k">来源 IP</span><span class="v" style="font-size:var(--font-size-md);font-weight:600">10.12.3.41</span></div>
+            </div>
+
+            <div>
+              <div class="hstack hstack-4" style="margin-bottom:var(--space-5)">
+                <strong class="md strong">调用链路</strong>
+                <span class="tag">4 个节点</span>
+                <button class="btn btn--ghost btn--xs" style="margin-left:auto"><svg class="ico" width="12" height="12"><use href="#i-copy"/></svg>复制完整 trace</button>
+              </div>
+              <div class="timeline">
+                <div class="tl-item">
+                  <div class="tl-rail"><div class="tl-node tl-node--ok"></div><div class="tl-line"></div></div>
+                  <div class="tl-body"><strong>入站请求</strong><p>GET /open/api/users/1024 · 2 ms</p></div>
+                </div>
+                <div class="tl-item">
+                  <div class="tl-rail"><div class="tl-node tl-node--ok"></div><div class="tl-line"></div></div>
+                  <div class="tl-body"><strong>参数绑定</strong><p>status = "active" · 1 ms</p></div>
+                </div>
+                <div class="tl-item">
+                  <div class="tl-rail"><div class="tl-node tl-node--ok"></div><div class="tl-line"></div></div>
+                  <div class="tl-body"><strong>Redis 缓存命中</strong><p>key: mock:user:1024 · 4 ms</p></div>
+                </div>
+                <div class="tl-item">
+                  <div class="tl-rail"><div class="tl-node"></div></div>
+                  <div class="tl-body"><strong>返回响应</strong><p>200 · 31 ms · 1.2 KB</p></div>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div class="hstack hstack-4" style="margin-bottom:var(--space-4)">
+                <strong class="md strong">响应体</strong>
+                <span class="badge badge--outline">JSON</span>
+              </div>
+              <pre class="code"><span class="p">{</span>
+  <span class="k">"code"</span><span class="p">:</span> <span class="n">0</span><span class="p">,</span>
+  <span class="k">"data"</span><span class="p">:</span> <span class="p">{</span>
+    <span class="k">"id"</span><span class="p">:</span> <span class="s">"1024"</span><span class="p">,</span>
+    <span class="k">"name"</span><span class="p">:</span> <span class="s">"张三"</span><span class="p">,</span>
+    <span class="k">"cached"</span><span class="p">:</span> <span class="w">true</span>
+  <span class="p">}</span>
+<span class="p">}</span></pre>
+            </div>
+
+            <div class="banner banner--info">
+              <svg class="ico" width="16" height="16"><use href="#i-info"/></svg>
+              <div><strong>本次调用命中 Redis 缓存</strong>未触达下游服务。缓存 TTL 剩余 42 秒。</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================================================================== -->
+  <!-- 05 API 编排画布 -->
+  <!-- ==================================================================== -->
+  <section class="pv-board" id="b5">
+    <div class="pv-caption">
+      <div class="pv-caption-left">
+        <h2><span class="n">05</span>API 编排画布</h2>
+        <p>对应 <code>src/app/api-forward/page.tsx</code> 与 <code>components/orchestration/FlowCanvas.tsx</code>（基于 <code>@xyflow/react</code>）。旧版画布与右侧参数面板之间没有视觉连接，节点状态不可见。新版补齐节点端口、连线状态与选中态。</p>
+      </div>
+      <div class="pv-caption-right">
+        <span class="badge badge--outline">画布页</span>
+        <span class="tag">三栏布局</span>
+      </div>
+    </div>
+
+    <div class="pv-notes">
+      <div class="pv-note"><strong>节点四态</strong><p>未执行 / 运行中 / 成功 / 失败，用端口环色 + 头部图标双重编码。失败节点自动高亮并展开错误摘要。</p></div>
+      <div class="pv-note"><strong>画布栅格</strong><p>点阵栅格取代旧版纯色底，让节点吸附位置可预期，并对齐到 18px 网格。</p></div>
+      <div class="pv-note"><strong>配置即画布</strong><p>右侧配置面板随节点选中切换，与画布共享同一数据源，避免旧版「表单在左、画布在右」的认知断裂。</p></div>
+    </div>
+
+    <div class="board-frame">
+      <div class="board">
+        <header class="app-header" data-crumb="API 编排"></header>
+        <div class="app-body">
+          <aside class="app-sidebar" data-nav="forward"></aside>
+          <main class="app-main">
+            <div class="workbench">
+
+              <aside class="pane" style="width:260px;flex:none">
+                <div class="pane-head">
+                  <div class="pane-head--row" style="padding:0;border:0">
+                    <div class="pane-title" style="font-size:var(--font-size-md)">编排流程 <span class="n">19</span></div>
+                    <button class="btn btn--secondary btn--xs"><svg class="ico" width="12" height="12"><use href="#i-plus"/></svg>新建</button>
+                  </div>
+                </div>
+                <div class="pane-body">
+                  <div class="list" style="padding:var(--space-2) 0">
+                    <div class="row-item is-active" style="padding:var(--space-4)">
+                      <span class="method method--post">POST</span>
+                      <div class="row-item-body">
+                        <div class="row-item-title"><span>用户信息聚合</span></div>
+                        <div class="row-item-sub"><span>/api/forward/user-profile</span></div>
+                        <div class="row-item-tags"><span class="tag">4 节点</span><span class="badge badge--success"><i class="dot" style="background:var(--success-solid)"></i>已发布</span></div>
+                      </div>
+                    </div>
+                    <div class="row-item" style="padding:var(--space-4)">
+                      <span class="method method--get">GET</span>
+                      <div class="row-item-body">
+                        <div class="row-item-title"><span>订单详情合并</span></div>
+                        <div class="row-item-sub"><span>/api/forward/order-detail</span></div>
+                        <div class="row-item-tags"><span class="tag">3 节点</span><span class="badge badge--warning"><i class="dot" style="background:var(--warning-solid)"></i>草稿</span></div>
+                      </div>
+                    </div>
+                    <div class="row-item" style="padding:var(--space-4)">
+                      <span class="method method--put">PUT</span>
+                      <div class="row-item-body">
+                        <div class="row-item-title"><span>库存同步转发</span></div>
+                        <div class="row-item-sub"><span>/api/forward/stock-sync</span></div>
+                        <div class="row-item-tags"><span class="tag">5 节点</span><span class="badge badge--success"><i class="dot" style="background:var(--success-solid)"></i>已发布</span></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </aside>
+
+              <section class="pane grow">
+                <div class="pane-head pane-head--row" style="padding:var(--space-4) var(--space-6)">
+                  <div class="hstack hstack-4" style="min-width:0">
+                    <strong class="nowrap" style="font-size:var(--font-size-lg);font-weight:600;letter-spacing:var(--tracking-tighter)">用户信息聚合</strong>
+                    <span class="mono sm muted truncate">POST /api/forward/user-profile</span>
+                  </div>
+                  <div class="hstack hstack-3">
+                    <button class="btn btn--secondary btn--sm"><svg class="ico" width="13" height="13"><use href="#i-zap"/></svg>调试</button>
+                    <button class="btn btn--secondary btn--sm">自动布局</button>
+                    <button class="btn btn--primary btn--sm"><svg class="ico" width="13" height="13"><use href="#i-save"/></svg>保存</button>
+                  </div>
+                </div>
+
+                <div class="pane-body" style="padding:var(--space-5);display:flex">
+                  <div class="canvas">
+                    <div class="canvas-grid"></div>
+
+                    <svg style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none" aria-hidden="true">
+                      <defs>
+                        <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                          <path d="M0 0 L10 5 L0 10 z" fill="var(--border-strong)"/>
+                        </marker>
+                      </defs>
+                      <g stroke="var(--text-tertiary)" stroke-width="1.75" fill="none">
+                        <path d="M275 104 V124" marker-end="url(#ar)"/>
+                        <path d="M275 212 V222"/>
+                        <path d="M145 222 H405"/>
+                        <path d="M145 222 V232" marker-end="url(#ar)"/>
+                        <path d="M405 222 V232" marker-end="url(#ar)"/>
+                        <path d="M145 320 V330"/>
+                        <path d="M405 320 V330"/>
+                        <path d="M145 330 H405"/>
+                        <path d="M275 330 V340" marker-end="url(#ar)"/>
+                      </g>
+                    </svg>
+
+                    <div class="node node--fixed" style="left:170px;top:16px">
+                      <div class="node-head"><span class="method method--post">POST</span><span class="nm">入站请求</span></div>
+                      <div class="node-body">/api/forward/user-profile<br>user_id = $param.id</div>
+                      <span class="node-port node-port--bottom"></span>
+                    </div>
+
+                    <div class="node node--fixed is-selected" style="left:170px;top:124px">
+                      <div class="node-head"><svg class="ico" width="14" height="14" style="color:var(--brand)"><use href="#i-link"/></svg><span class="nm">参数绑定</span></div>
+                      <div class="node-body">user_id → /users/{id}<br>include → roles,orders</div>
+                      <span class="node-port node-port--top"></span>
+                      <span class="node-port node-port--bottom"></span>
+                    </div>
+
+                    <div class="node node--fixed" style="left:40px;top:232px">
+                      <div class="node-head"><svg class="ico" width="14" height="14" style="color:var(--success-text)"><use href="#i-globe"/></svg><span class="nm">用户服务</span></div>
+                      <div class="node-body">GET user-svc/users/{id}<br><span style="color:var(--success-text)">✓ 42 ms</span></div>
+                      <span class="node-port node-port--top"></span>
+                      <span class="node-port node-port--bottom"></span>
+                    </div>
+
+                    <div class="node node--fixed" style="left:300px;top:232px">
+                      <div class="node-head"><svg class="ico" width="14" height="14" style="color:var(--danger-text)"><use href="#i-db"/></svg><span class="nm">订单服务</span></div>
+                      <div class="node-body">GET order-svc/orders<br><span style="color:var(--danger-text)">✗ 超时 30s</span></div>
+                      <span class="node-port node-port--top"></span>
+                      <span class="node-port node-port--bottom"></span>
+                    </div>
+
+                    <div class="node node--fixed" style="left:170px;top:340px">
+                      <div class="node-head"><svg class="ico" width="14" height="14"><use href="#i-refresh"/></svg><span class="nm">结果合并</span></div>
+                      <div class="node-body">merge(user, orders)<br>partial_failure = true</div>
+                      <span class="node-port node-port--top"></span>
+                      <span class="node-port node-port--bottom"></span>
+                    </div>
+
+                    <div class="banner banner--danger" style="position:absolute;left:14px;bottom:56px;width:min(430px,calc(100% - 28px));padding:var(--space-4) var(--space-5)">
+                      <svg class="ico" width="15" height="15"><use href="#i-alert"/></svg>
+                      <div><strong>节点「订单服务」在最近一次调试中失败</strong>下游 http://order-svc/orders 未在 30s 内响应。已按 partial_failure 策略返回可用部分。</div>
+                    </div>
+
+                    <div class="hstack hstack-3" style="position:absolute;right:14px;bottom:14px">
+                      <button class="btn btn--secondary btn--icon"><svg class="ico" width="14" height="14"><use href="#i-plus"/></svg></button>
+                      <button class="btn btn--secondary btn--icon"><svg class="ico" width="14" height="14"><use href="#i-filter"/></svg></button>
+                      <span class="chip mono" style="height:30px">100%</span>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <aside class="pane" style="width:300px;flex:none">
+                <div class="pane-head pane-head--row" style="padding:var(--space-4) var(--space-6)">
+                  <div class="pane-title" style="font-size:var(--font-size-md)">参数绑定</div>
+                  <span class="tag">2 项</span>
+                </div>
+                <div class="pane-body pane-body--pad stack stack-5">
+                  <div class="banner banner--info" style="padding:var(--space-4) var(--space-5)">
+                    <svg class="ico" width="15" height="15"><use href="#i-info"/></svg>
+                    <div>把目标接口参数接到入参或固定值。路径留空表示整段入参。</div>
+                  </div>
+                  <div class="field">
+                    <label class="field-label">user_id <span class="tag">映射</span></label>
+                    <input class="input mono" value="/users/{id}">
+                  </div>
+                  <div class="field">
+                    <label class="field-label">include <span class="badge badge--neutral">静态值</span></label>
+                    <input class="input mono" value="roles,orders">
+                  </div>
+                  <div class="field">
+                    <label class="field-label">status <span class="badge badge--warning">待绑定</span></label>
+                    <select class="select"><option>-- 选择目标端点 --</option></select>
+                    <span class="hint">未绑定的参数将使用目标接口的默认值。</span>
+                  </div>
+                  <button class="btn btn--secondary btn--sm" style="width:100%"><svg class="ico" width="13" height="13"><use href="#i-plus"/></svg>添加绑定</button>
+
+                  <div style="height:1px;background:var(--border-hairline)"></div>
+
+                  <div class="field-label">失败策略</div>
+                  <label class="check"><input type="checkbox" checked>下游失败时返回可用部分（partial_failure）</label>
+                  <label class="check"><input type="checkbox">失败时整个编排返回 502</label>
+                </div>
+              </aside>
+            </div>
+          </main>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================================================================== -->
+  <!-- 06 NL2DATA -->
+  <!-- ==================================================================== -->
+  <section class="pv-board" id="b6">
+    <div class="pv-caption">
+      <div class="pv-caption-left">
+        <h2><span class="n">06</span>NL2DATA 控制台</h2>
+        <p>对应 <code>src/app/nl2data/page.tsx</code>。这个页面的模块样式类名多达 90 余个（<code>chatSqlCard</code>、<code>historyDetailPanel</code>、<code>researchStageCollapsed</code>…），是样式债务最重的页面。原型做了两件事：把对话区与结果区固化为 420px + 剩余的双栏比例，并把「生成的 SQL」「执行结果」「研究过程」收敛为三段结构。</p>
+      </div>
+      <div class="pv-caption-right">
+        <span class="badge badge--outline">对话式取数</span>
+        <span class="tag">样式债最重</span>
+      </div>
+    </div>
+
+    <div class="pv-notes">
+      <div class="pv-note"><strong>对话与结果解耦</strong><p>旧版把最新 SQL 卡片同时放在对话流和右侧工作区，信息重复。新版：对话流只保留结论摘要，完整 SQL 与结果表只出现在右侧工作区。</p></div>
+      <div class="pv-note"><strong>过程可见</strong><p>「正在识别业务名词、补充字段语义并生成查询…」这类长任务过程改为可折叠的步骤条，替代旧版的单行文字。</p></div>
+      <div class="pv-note"><strong>历史可回溯</strong><p>会话历史从弹层改为左栏可折叠列表，与「研究过程」共享同一套时间线组件。</p></div>
+    </div>
+
+    <div class="board-frame">
+      <div class="board">
+        <header class="app-header" data-crumb="NL2DATA"></header>
+        <div class="app-body">
+          <aside class="app-sidebar" data-nav="nl2data"></aside>
+          <main class="app-main">
+            <div class="workbench">
+
+              <section class="pane" style="width:420px;flex:none">
+                <div class="pane-head pane-head--row" style="padding:var(--space-4) var(--space-6)">
+                  <div class="pane-title" style="font-size:var(--font-size-md)">取数对话</div>
+                  <div class="hstack hstack-3">
+                    <span class="badge badge--success badge--pill"><i class="dot" style="background:var(--success-solid)"></i>DeepSeek-V3</span>
+                    <button class="btn btn--ghost btn--icon" style="width:26px;height:26px"><svg class="ico" width="14" height="14"><use href="#i-plus"/></svg></button>
+                  </div>
+                </div>
+                <div class="pane-body" style="padding:var(--space-6)">
+                  <div class="chat">
+                    <div class="msg msg--user">
+                      <span class="msg-role">你</span>
+                      <div class="bubble">统计最近 30 天每个渠道的订单量和成交金额，按金额倒序</div>
+                    </div>
+                    <div class="msg msg--ai">
+                      <span class="msg-role">NL2DATA</span>
+                      <div class="bubble">
+                        已生成查询。关联 <span class="code-inline">orders</span> 与 <span class="code-inline">channels</span>，按 <span class="code-inline">channel_name</span> 分组，统计 <span class="code-inline">COUNT(*)</span> 与 <span class="code-inline">SUM(amount)</span>，时间范围取最近 30 天已完成订单。
+                      </div>
+                      <div class="msg-meta">
+                        <span class="tag">MySQL · order-prod</span>
+                        <span class="tag">1.24 s</span>
+                        <span class="tag">返回 6 行</span>
+                      </div>
+                    </div>
+                    <div class="msg msg--user">
+                      <span class="msg-role">你</span>
+                      <div class="bubble">把时间范围改成最近 7 天，只看自营渠道</div>
+                    </div>
+                    <div class="msg msg--ai">
+                      <span class="msg-role">NL2DATA</span>
+                      <div class="bubble" style="color:var(--text-tertiary)">
+                        <span class="hstack hstack-3"><svg class="ico" width="14" height="14" style="color:var(--brand)"><use href="#i-sparkles"/></svg>正在识别业务名词、补充字段语义并生成查询…</span>
+                        <div class="stack stack-2" style="margin-top:var(--space-5)">
+                          <div class="hstack hstack-3 sm"><svg class="ico" width="12" height="12" style="color:var(--success-text)"><use href="#i-check"/></svg>识别业务名词：自营渠道</div>
+                          <div class="hstack hstack-3 sm"><svg class="ico" width="12" height="12" style="color:var(--success-text)"><use href="#i-check"/></svg>补充字段语义：channels.type</div>
+                          <div class="hstack hstack-3 sm"><svg class="ico" width="12" height="12" style="color:var(--text-disabled)"><use href="#i-refresh"/></svg>生成查询语句…</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div style="padding:var(--space-5) var(--space-6);border-top:1px solid var(--border-hairline)">
+                  <div class="composer">
+                    <textarea placeholder="用自然语言描述你想查的数据…">把时间范围改成最近 7 天，只看自营渠道</textarea>
+                    <div class="composer-bar">
+                      <span class="composer-hint">Ctrl / Command + Enter 发送，并自动同步到下层查询工作区</span>
+                      <button class="btn btn--primary btn--sm"><svg class="ico" width="13" height="13"><use href="#i-play"/></svg>发送</button>
+                    </div>
+                  </div>
+                  <div class="hstack hstack-3 wrap" style="margin-top:var(--space-4)">
+                    <span class="chip">按天拆分</span>
+                    <span class="chip">对比上周期</span>
+                    <span class="chip">只看 Top 10</span>
+                  </div>
+                </div>
+              </section>
+
+              <section class="pane grow">
+                <div class="pane-head pane-head--row">
+                  <div class="pane-title">查询工作区</div>
+                  <div class="hstack hstack-3">
+                    <span class="chip"><svg class="ico" width="12" height="12"><use href="#i-db"/></svg>order-prod</span>
+                    <button class="btn btn--secondary btn--sm"><svg class="ico" width="13" height="13"><use href="#i-copy"/></svg>复制 SQL</button>
+                    <button class="btn btn--primary btn--sm"><svg class="ico" width="13" height="13"><use href="#i-play"/></svg>执行</button>
+                  </div>
+                </div>
+                <div class="pane-body pane-body--pad stack stack-6">
+                  <div>
+                    <div class="hstack hstack-4" style="margin-bottom:var(--space-4)">
+                      <strong class="md strong">最近一次生成的查询</strong>
+                      <span class="badge badge--outline">MySQL</span>
+                      <span class="tag">只读</span>
+                    </div>
+                    <pre class="code" style="font-size:var(--font-size-code-sm)"><span class="w">SELECT</span>   c.channel_name,
+         <span class="w">COUNT</span>(<span class="p">*</span>)                 <span class="w">AS</span> order_count,
+         <span class="w">SUM</span>(o.amount) <span class="w">AS</span> gmv
+<span class="w">FROM</span>     orders o
+<span class="w">JOIN</span>     channels c <span class="w">ON</span> c.id <span class="p">=</span> o.channel_id
+<span class="w">WHERE</span>    o.created_at <span class="p">&gt;=</span> <span class="w">DATE_SUB</span>(<span class="w">NOW</span>(), <span class="w">INTERVAL</span> <span class="n">7</span> <span class="w">DAY</span>)
+  <span class="w">AND</span>    o.status <span class="p">=</span> <span class="s">'paid'</span>
+  <span class="w">AND</span>    c.type <span class="p">=</span> <span class="s">'self'</span>
+<span class="w">GROUP BY</span> c.channel_name
+<span class="w">ORDER BY</span> gmv <span class="w">DESC</span>;</pre>
+                  </div>
+
+                  <div>
+                    <div class="hstack hstack-4" style="margin-bottom:var(--space-4)">
+                      <strong class="md strong">执行结果</strong>
+                      <span class="tag"><i class="dot" style="background:var(--success-solid)"></i>6 行 · 38 ms</span>
+                      <button class="btn btn--ghost btn--xs" style="margin-left:auto"><svg class="ico" width="12" height="12"><use href="#i-download"/></svg>导出 CSV</button>
+                    </div>
+                    <div class="table-wrap">
+                      <table class="table table--compact">
+                        <thead><tr><th>channel_name</th><th style="width:150px">order_count</th><th style="width:170px">gmv</th></tr></thead>
+                        <tbody>
+                          <tr><td class="primary">天猫旗舰店</td><td class="mono num">4,218</td><td class="mono num">1,286,420.00</td></tr>
+                          <tr><td class="primary">抖音自营</td><td class="mono num">3,102</td><td class="mono num">942,180.00</td></tr>
+                          <tr><td class="primary">微信小程序</td><td class="mono num">1,846</td><td class="mono num">486,320.00</td></tr>
+                          <tr><td class="primary">京东自营</td><td class="mono num">1,204</td><td class="mono num">328,900.00</td></tr>
+                          <tr><td class="primary">自营商城</td><td class="mono num">862</td><td class="mono num">214,600.00</td></tr>
+                          <tr><td class="primary">线下门店</td><td class="mono num">318</td><td class="mono num">86,240.00</td></tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  <div class="banner banner--info">
+                    <svg class="ico" width="16" height="16"><use href="#i-info"/></svg>
+                    <div><strong>本次生成 Prompt</strong>已注入 12 个业务名词与 <span class="code-inline">channels</span> 表的 4 个字段语义。可展开查看完整提示词与语义映射。</div>
+                  </div>
+                </div>
+              </section>
+            </div>
+          </main>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================================================================== -->
+  <!-- 07 定时任务 -->
+  <!-- ==================================================================== -->
+  <section class="pv-board" id="b7">
+    <div class="pv-caption">
+      <div class="pv-caption-left">
+        <h2><span class="n">07</span>定时任务</h2>
+        <p>对应 <code>src/app/scheduled-tasks/page.tsx</code>（1915 行，全项目第二大页面）。旧版把「任务表单」「接口策略」「Redis 缓存」「数据库入库」四组配置堆在一条纵向滚动里，容易迷路。新版拆为左列表 + 中表单（分节）+ 右运行面板。</p>
+      </div>
+      <div class="pv-caption-right">
+        <span class="badge badge--outline">配置页</span>
+        <span class="tag">1915 行页面</span>
+      </div>
+    </div>
+
+    <div class="pv-notes">
+      <div class="pv-note"><strong>执行链可读</strong><p>旧版 <code>.pipeStrip</code> 只靠箭头字符拼接。新版管道条每个节点可携带状态，失败节点用虚线 + 降透明表达「跳过」。</p></div>
+      <div class="pv-note"><strong>失败优先</strong><p>侧栏任务项直接显示最近一次执行结果与连续失败次数，不必点进去才知道。</p></div>
+      <div class="pv-note"><strong>危险动作收敛</strong><p>「立即执行」「发布新版本」「启用调度」三个高影响动作按破坏性排序放在右栏底部，与保存动作物理分离，避免误触。</p></div>
+    </div>
+
+    <div class="board-frame">
+      <div class="board">
+        <header class="app-header" data-crumb="定时任务"></header>
+        <div class="app-body">
+          <aside class="app-sidebar" data-nav="scheduled"></aside>
+          <main class="app-main">
+            <div class="workbench">
+
+              <aside class="pane" style="width:250px;flex:none">
+                <div class="pane-head">
+                  <div class="pane-head--row" style="padding:0;border:0">
+                    <div class="pane-title" style="font-size:var(--font-size-md)">调度任务 <span class="n">12</span></div>
+                    <button class="btn btn--secondary btn--xs"><svg class="ico" width="12" height="12"><use href="#i-plus"/></svg>新建</button>
+                  </div>
+                  <div class="seg" style="width:100%">
+                    <button class="is-active" style="flex:1">全部</button>
+                    <button style="flex:1">失败 2</button>
+                  </div>
+                </div>
+                <div class="pane-body">
+                  <div class="list" style="padding:var(--space-2) 0">
+                    <div class="row-item is-active" style="padding:var(--space-4)">
+                      <div class="row-item-body">
+                        <div class="row-item-title"><span>用户数据同步</span></div>
+                        <div class="row-item-sub"><span>0 0/30 * * * ?</span></div>
+                        <div class="row-item-tags">
+                          <span class="badge badge--danger"><i class="dot" style="background:var(--danger-solid)"></i>连续失败 3 次</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="row-item" style="padding:var(--space-4)">
+                      <div class="row-item-body">
+                        <div class="row-item-title"><span>订单报表落库</span></div>
+                        <div class="row-item-sub"><span>0 0 2 * * ?</span></div>
+                        <div class="row-item-tags"><span class="badge badge--success"><i class="dot" style="background:var(--success-solid)"></i>最近成功</span></div>
+                      </div>
+                    </div>
+                    <div class="row-item" style="padding:var(--space-4)">
+                      <div class="row-item-body">
+                        <div class="row-item-title"><span>库存缓存预热</span></div>
+                        <div class="row-item-sub"><span>0 0/10 * * * ?</span></div>
+                        <div class="row-item-tags"><span class="badge badge--warning"><i class="dot" style="background:var(--warning-solid)"></i>从未执行</span></div>
+                      </div>
+                    </div>
+                    <div class="row-item" style="padding:var(--space-4)">
+                      <div class="row-item-body">
+                        <div class="row-item-title"><span>渠道指标聚合</span></div>
+                        <div class="row-item-sub"><span>0 0 3 1 * ?</span></div>
+                        <div class="row-item-tags"><span class="badge badge--success"><i class="dot" style="background:var(--success-solid)"></i>最近成功</span></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </aside>
+
+              <section class="pane grow">
+                <div class="pane-head pane-head--row">
+                  <div class="stack stack-2">
+                    <div class="hstack hstack-4">
+                      <strong style="font-size:var(--font-size-xl);font-weight:600;letter-spacing:var(--tracking-tighter)">用户数据同步</strong>
+                      <span class="badge badge--danger badge--pill"><i class="dot" style="background:var(--danger-solid)"></i>最近失败</span>
+                    </div>
+                    <div class="hstack hstack-3 sm muted">
+                      <svg class="ico" width="11" height="11"><use href="#i-clock"/></svg><span class="mono">0 0/30 * * * ?</span>
+                      <span style="color:var(--text-disabled)">·</span>执行器 <span class="mono">xxl-job-executor-local</span>
+                    </div>
+                  </div>
+                  <div class="hstack hstack-3">
+                    <button class="btn btn--secondary btn--sm"><svg class="ico" width="13" height="13"><use href="#i-git-branch"/></svg>版本记录</button>
+                    <button class="btn btn--primary btn--sm"><svg class="ico" width="13" height="13"><use href="#i-save"/></svg>保存</button>
+                  </div>
+                </div>
+
+                <div class="pane-body pane-body--pad stack stack-7">
+                  <div class="form-section">
+                    <div class="form-section-head"><svg class="ico" width="15" height="15" style="color:var(--brand)"><use href="#i-server"/></svg><strong>基本信息</strong></div>
+                    <div class="form-grid">
+                      <div class="field"><label>任务名称</label><input class="input" value="用户数据同步"></div>
+                      <div class="field"><label>任务类型</label><select class="select"><option>按计划调用接口</option><option>XXL-Job 原生任务</option></select></div>
+                      <div class="field"><label>执行器</label><select class="select"><option>xxl-job-executor-local</option></select></div>
+                      <div class="field"><label>Cron 表达式</label><input class="input mono" value="0 0/30 * * * ?" style="border-color:var(--danger)"><span class="hint" style="color:var(--danger-text)">上一次执行未完成，已跳过 3 个周期。</span></div>
+                    </div>
+                  </div>
+
+                  <div class="form-section">
+                    <div class="form-section-head"><svg class="ico" width="15" height="15" style="color:var(--brand)"><use href="#i-globe"/></svg><strong>接口策略</strong><span class="hint">按计划调用接口，并把结果写入数据源</span></div>
+                    <div class="pipes">
+                      <span class="pipe is-ok"><svg class="ico" width="13" height="13"><use href="#i-check"/></svg>入站调度</span>
+                      <span class="pipe-arrow"><svg class="ico" width="14" height="14"><use href="#i-arrow-right"/></svg></span>
+                      <span class="pipe is-active"><span class="method method--get">GET</span>/open/api/users</span>
+                      <span class="pipe-arrow"><svg class="ico" width="14" height="14"><use href="#i-arrow-right"/></svg></span>
+                      <span class="pipe is-err"><svg class="ico" width="13" height="13"><use href="#i-x"/></svg>字段映射 失败</span>
+                      <span class="pipe-arrow"><svg class="ico" width="14" height="14"><use href="#i-arrow-right"/></svg></span>
+                      <span class="pipe is-skip"><svg class="ico" width="13" height="13"><use href="#i-db"/></svg>数据库入库 跳过</span>
+                      <span class="pipe-arrow"><svg class="ico" width="14" height="14"><use href="#i-arrow-right"/></svg></span>
+                      <span class="pipe is-skip"><svg class="ico" width="13" height="13"><use href="#i-refresh"/></svg>Redis 缓存 跳过</span>
+                    </div>
+                    <div class="kv" style="margin-top:var(--space-5)">
+                      <div class="kv-row" style="grid-template-columns:1.1fr 24px 1.1fr 1fr">
+                        <input class="key" value="$.data[].id" readonly>
+                        <span style="text-align:center;color:var(--text-disabled)">→</span>
+                        <input value="user_id" readonly>
+                        <span style="display:flex;justify-content:center"><span class="tag">映射</span></span>
+                      </div>
+                      <div class="kv-row" style="grid-template-columns:1.1fr 24px 1.1fr 1fr">
+                        <input class="key" value="$.data[].name" readonly>
+                        <span style="text-align:center;color:var(--text-disabled)">→</span>
+                        <input value="user_name" readonly>
+                        <span style="display:flex;justify-content:center"><span class="tag">映射</span></span>
+                      </div>
+                      <div class="kv-row" style="grid-template-columns:1.1fr 24px 1.1fr 1fr">
+                        <input class="key is-error" placeholder="未填写，执行中断" readonly style="color:var(--danger-text)">
+                        <span style="text-align:center;color:var(--text-disabled)">→</span>
+                        <input value="created_at" readonly>
+                        <span style="display:flex;justify-content:center"><span class="badge badge--danger">缺失</span></span>
+                      </div>
+                    </div>
+                    <div class="banner banner--danger">
+                      <svg class="ico" width="16" height="16"><use href="#i-alert"/></svg>
+                      <div><strong>入库目标字段 created_at 未绑定来源</strong>存在则更新、不存在则插入的策略下，该列将写入 NULL。请补充绑定的入参路径或固定值。</div>
+                    </div>
+                  </div>
+
+                  <div class="form-section">
+                    <div class="form-section-head"><svg class="ico" width="15" height="15" style="color:var(--brand)"><use href="#i-refresh"/></svg><strong>Redis 缓存</strong></div>
+                    <div class="hstack hstack-6">
+                      <label class="check" style="gap:var(--space-4)"><span class="switch"><input type="checkbox" checked><span class="switch-track"></span></span>开启结果缓存</label>
+                      <div class="field" style="width:220px"><input class="input mono" value="mock:user:{user_id}" placeholder="Key 模板"></div>
+                      <div class="field" style="width:140px"><input class="input mono" value="3600"></div>
+                      <span class="hint" style="align-self:center">过期时间（秒），留空表示不过期</span>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <aside class="pane" style="width:300px;flex:none">
+                <div class="pane-head pane-head--row" style="padding:var(--space-4) var(--space-6)">
+                  <div class="pane-title" style="font-size:var(--font-size-md)">运行面板</div>
+                  <span class="badge badge--danger badge--pill"><i class="dot" style="background:var(--danger-solid)"></i>失败</span>
+                </div>
+                <div class="pane-body pane-body--pad stack stack-6">
+                  <div class="databar">
+                    <div class="databar-cell"><span class="k">最近耗时</span><span class="v">30.0<small>s</small></span></div>
+                    <div class="databar-cell"><span class="k">连续失败</span><span class="v" style="color:var(--danger-text)">3</span></div>
+                  </div>
+
+                  <div>
+                    <div class="field-label" style="margin-bottom:var(--space-4)">最近执行记录</div>
+                    <div class="timeline">
+                      <div class="tl-item">
+                        <div class="tl-rail"><div class="tl-node tl-node--err"></div><div class="tl-line"></div></div>
+                        <div class="tl-body"><strong>08:00 · 失败</strong><p>字段映射缺少 created_at 来源</p></div>
+                      </div>
+                      <div class="tl-item">
+                        <div class="tl-rail"><div class="tl-node tl-node--err"></div><div class="tl-line"></div></div>
+                        <div class="tl-body"><strong>07:30 · 失败</strong><p>同上 · 1 次自动重试后仍失败</p></div>
+                      </div>
+                      <div class="tl-item">
+                        <div class="tl-rail"><div class="tl-node tl-node--ok"></div><div class="tl-line"></div></div>
+                        <div class="tl-body"><strong>07:00 · 成功</strong><p>写入 1,204 行 · 2.4 s</p></div>
+                      </div>
+                      <div class="tl-item">
+                        <div class="tl-rail"><div class="tl-node tl-node--ok"></div></div>
+                        <div class="tl-body"><strong>06:30 · 成功</strong><p>写入 1,198 行 · 2.1 s</p></div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="field">
+                    <label class="field-label">调试入参</label>
+                    <textarea class="textarea mono" style="min-height:92px">{
+  "since": "2026-10-12T00:00:00Z"
+}</textarea>
+                  </div>
+
+                  <div class="stack stack-3">
+                    <button class="btn btn--secondary btn--sm" style="width:100%"><svg class="ico" width="13" height="13"><use href="#i-play"/></svg>调试接口</button>
+                    <button class="btn btn--secondary btn--sm" style="width:100%"><svg class="ico" width="13" height="13"><use href="#i-git-branch"/></svg>发布新版本</button>
+                    <button class="btn btn--danger btn--sm" style="width:100%">停用调度</button>
+                  </div>
+                </div>
+              </aside>
+            </div>
+          </main>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================================================================== -->
+  <!-- 08 数据库实例 -->
+  <!-- ==================================================================== -->
+  <section class="pv-board" id="b8">
+    <div class="pv-caption">
+      <div class="pv-caption-left">
+        <h2><span class="n">08</span>数据库实例工作台</h2>
+        <p>对应 <code>src/app/database-instances/page.tsx</code> 与 <code>metrics/page.tsx</code>。旧版把「实例连接」「结构浏览」「只读查询」「语义映射（度量/维度/时间/标识/属性）」四件事塞在一个 <code>.explorerGrid</code> 里，语义映射的五个角色还各有一种徽章色。新版拆为三段，语义角色统一为中性标签 + 图标。</p>
+      </div>
+      <div class="pv-caption-right">
+        <span class="badge badge--outline">配置 + 查询</span>
+        <span class="tag">语义映射</span>
+      </div>
+    </div>
+
+    <div class="pv-notes">
+      <div class="pv-note"><strong>连接验证前置</strong><p>旧版把「保存前强制连接验证」写在一段说明文字里。新版改为状态徽章 + 禁用保存按钮，规则即界面。</p></div>
+      <div class="pv-note"><strong>只读约束显式化</strong><p>查询控制台顶部固定展示「只读」约束，并提供「只看已映射字段 / 只看有关联字段」两个开关，替代旧版两个分散的 toggle。</p></div>
+      <div class="pv-note"><strong>语义角色去色化</strong><p>度量 / 维度 / 时间 / 标识 / 属性五种角色不再各配一色，改用图标 + 中性标签，把颜色留给真正的状态信息。</p></div>
+    </div>
+
+    <div class="board-frame">
+      <div class="board">
+        <header class="app-header" data-crumb="数据库实例"></header>
+        <div class="app-body">
+          <aside class="app-sidebar" data-nav="dbinst"></aside>
+          <main class="app-main">
+            <div class="workbench">
+
+              <aside class="pane" style="width:262px;flex:none">
+                <div class="pane-head">
+                  <div class="pane-head--row" style="padding:0;border:0">
+                    <div class="pane-title" style="font-size:var(--font-size-md)">实例与结构</div>
+                    <button class="btn btn--primary btn--xs"><svg class="ico" width="12" height="12"><use href="#i-plus"/></svg>新增</button>
+                  </div>
+                  <div class="seg" style="width:100%">
+                    <button class="is-active" style="flex:1">实例 5</button>
+                    <button style="flex:1">结构</button>
+                  </div>
+                </div>
+                <div class="pane-body">
+                  <div class="list" style="padding:var(--space-2) 0">
+                    <div class="row-item is-active" style="padding:var(--space-4)">
+                      <svg class="ico" width="15" height="15" style="color:var(--brand)"><use href="#i-db"/></svg>
+                      <div class="row-item-body">
+                        <div class="row-item-title"><span>order-prod</span></div>
+                        <div class="row-item-sub"><span>MySQL · 12 张表</span></div>
+                        <div class="row-item-tags"><span class="badge badge--success"><i class="dot" style="background:var(--success-solid)"></i>连接正常</span></div>
+                      </div>
+                    </div>
+                    <div class="row-item" style="padding:var(--space-4)">
+                      <svg class="ico" width="15" height="15" style="color:var(--text-tertiary)"><use href="#i-db"/></svg>
+                      <div class="row-item-body">
+                        <div class="row-item-title"><span>user-prod</span></div>
+                        <div class="row-item-sub"><span>PostgreSQL · 8 张表</span></div>
+                        <div class="row-item-tags"><span class="badge badge--danger"><i class="dot" style="background:var(--danger-solid)"></i>连接失败</span></div>
+                      </div>
+                    </div>
+                    <div class="row-item" style="padding:var(--space-4)">
+                      <svg class="ico" width="15" height="15" style="color:var(--text-tertiary)"><use href="#i-db"/></svg>
+                      <div class="row-item-body">
+                        <div class="row-item-title"><span>log-mongodb</span></div>
+                        <div class="row-item-sub"><span>MongoDB · 6 个集合</span></div>
+                        <div class="row-item-tags"><span class="badge badge--warning"><i class="dot" style="background:var(--warning-solid)"></i>待验证</span></div>
+                      </div>
+                    </div>
+                    <div class="row-item" style="padding:var(--space-4)">
+                      <svg class="ico" width="15" height="15" style="color:var(--text-tertiary)"><use href="#i-refresh"/></svg>
+                      <div class="row-item-body">
+                        <div class="row-item-title"><span>cache-redis</span></div>
+                        <div class="row-item-sub"><span>Redis · 16 个库</span></div>
+                        <div class="row-item-tags"><span class="badge badge--success"><i class="dot" style="background:var(--success-solid)"></i>连接正常</span></div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style="padding:0 var(--space-4)">
+                    <div style="height:1px;background:var(--border-hairline);margin:var(--space-3) 0"></div>
+                    <div class="field-label" style="margin-bottom:var(--space-3)">order-prod 结构</div>
+                  </div>
+                  <div class="list" style="padding:0 var(--space-4) var(--space-3)">
+                    <div class="row-item" style="padding:var(--space-3) var(--space-3);margin:0;background:var(--surface-selected)">
+                      <svg class="ico" width="13" height="13" style="color:var(--brand)"><use href="#i-table"/></svg>
+                      <div class="row-item-body"><div class="row-item-title" style="font-size:var(--font-size-sm)"><span>orders</span></div></div>
+                      <span class="tag mono">18</span>
+                    </div>
+                    <div class="row-item" style="padding:var(--space-3);margin:0">
+                      <svg class="ico" width="13" height="13" style="color:var(--text-tertiary)"><use href="#i-table"/></svg>
+                      <div class="row-item-body"><div class="row-item-title" style="font-size:var(--font-size-sm)"><span>channels</span></div></div>
+                      <span class="tag mono">6</span>
+                    </div>
+                    <div class="row-item" style="padding:var(--space-3);margin:0">
+                      <svg class="ico" width="13" height="13" style="color:var(--text-tertiary)"><use href="#i-table"/></svg>
+                      <div class="row-item-body"><div class="row-item-title" style="font-size:var(--font-size-sm)"><span>order_items</span></div></div>
+                      <span class="tag mono">11</span>
+                    </div>
+                  </div>
+                </div>
+              </aside>
+
+              <section class="pane grow">
+                <div class="pane-head pane-head--row">
+                  <div class="stack stack-2">
+                    <div class="hstack hstack-4">
+                      <strong style="font-size:var(--font-size-xl);font-weight:600;letter-spacing:var(--tracking-tighter)">order-prod</strong>
+                      <span class="badge badge--success badge--pill"><i class="dot" style="background:var(--success-solid)"></i>连接正常</span>
+                      <span class="badge badge--outline">MySQL 8.0</span>
+                    </div>
+                    <div class="hstack hstack-3 sm muted">
+                      <span class="mono">mysql://order-****:3306/order_db</span>
+                      <span style="color:var(--text-disabled)">·</span>验证于 08:12
+                    </div>
+                  </div>
+                  <div class="hstack hstack-3">
+                    <button class="btn btn--secondary btn--sm"><svg class="ico" width="13" height="13"><use href="#i-link"/></svg>重新验证</button>
+                    <button class="btn btn--primary btn--sm"><svg class="ico" width="13" height="13"><use href="#i-save"/></svg>保存</button>
+                  </div>
+                </div>
+
+                <div class="pane-body pane-body--pad stack stack-6">
+                  <div class="banner banner--info">
+                    <svg class="ico" width="16" height="16"><use href="#i-info"/></svg>
+                    <div><strong>连接只读 · 页内仅执行 SELECT</strong>查询控制台限制单次返回 500 行，超时 30 秒。写入类语句会被后端拒绝。</div>
+                  </div>
+
+                  <div class="hstack hstack-5 wrap">
+                    <span class="chip is-active">只看已映射字段</span>
+                    <span class="chip">只看有关联字段</span>
+                    <span class="chip">全部字段</span>
+                    <span class="sm muted" style="margin-left:auto">当前对象 <span class="mono strong">orders</span> · 18 个字段</span>
+                  </div>
+
+                  <div>
+                    <div class="hstack hstack-4" style="margin-bottom:var(--space-4)">
+                      <strong class="md strong">查询控制台</strong>
+                      <span class="tag">已自动填充查询模板</span>
+                    </div>
+                    <pre class="code" style="font-size:var(--font-size-code-sm)"><span class="w">SELECT</span>   o.id, o.amount, o.status, c.channel_name
+<span class="w">FROM</span>     orders o
+<span class="w">JOIN</span>     channels c <span class="w">ON</span> c.id <span class="p">=</span> o.channel_id
+<span class="w">WHERE</span>    o.created_at <span class="p">&gt;=</span> <span class="w">DATE_SUB</span>(<span class="w">NOW</span>(), <span class="w">INTERVAL</span> <span class="n">7</span> <span class="w">DAY</span>)
+<span class="w">LIMIT</span>    <span class="n">100</span>;</pre>
+                    <div class="hstack hstack-3" style="margin-top:var(--space-4)">
+                      <button class="btn btn--primary btn--sm"><svg class="ico" width="13" height="13"><use href="#i-play"/></svg>执行查询</button>
+                      <button class="btn btn--secondary btn--sm">格式化</button>
+                      <span class="sm muted" style="margin-left:auto">Ctrl / Command + Enter 执行</span>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div class="hstack hstack-4" style="margin-bottom:var(--space-4)">
+                      <strong class="md strong">返回结果</strong>
+                      <span class="tag"><i class="dot" style="background:var(--success-solid)"></i>100 行 · 42 ms</span>
+                      <button class="btn btn--ghost btn--xs" style="margin-left:auto"><svg class="ico" width="12" height="12"><use href="#i-download"/></svg>导出</button>
+                    </div>
+                    <div class="table-wrap">
+                      <table class="table table--compact">
+                        <thead><tr><th style="width:110px">id</th><th style="width:150px">amount</th><th style="width:130px">status</th><th>channel_name</th></tr></thead>
+                        <tbody>
+                          <tr><td class="primary mono">1024</td><td class="mono num">328.00</td><td><span class="badge badge--success">paid</span></td><td>天猫旗舰店</td></tr>
+                          <tr><td class="primary mono">1023</td><td class="mono num">1,286.00</td><td><span class="badge badge--success">paid</span></td><td>抖音自营</td></tr>
+                          <tr><td class="primary mono">1022</td><td class="mono num">86.50</td><td><span class="badge badge--warning">pending</span></td><td>微信小程序</td></tr>
+                          <tr><td class="primary mono">1021</td><td class="mono num">512.00</td><td><span class="badge badge--success">paid</span></td><td>京东自营</td></tr>
+                          <tr><td class="primary mono">1020</td><td class="mono num">64.00</td><td><span class="badge badge--danger">refunded</span></td><td>自营商城</td></tr>
+                          <tr><td class="primary mono">1019</td><td class="mono num">248.00</td><td><span class="badge badge--success">paid</span></td><td>天猫旗舰店</td></tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <aside class="pane" style="width:300px;flex:none">
+                <div class="pane-head pane-head--row" style="padding:var(--space-4) var(--space-6)">
+                  <div class="pane-title" style="font-size:var(--font-size-md)">语义映射</div>
+                  <span class="badge badge--outline">orders</span>
+                </div>
+                <div class="pane-body">
+                  <table class="table table--tight">
+                    <thead><tr><th>字段</th><th style="width:112px">语义角色</th></tr></thead>
+                    <tbody>
+                      <tr>
+                        <td class="primary mono sm">id</td>
+                        <td><span class="tag"><svg class="ico" width="10" height="10"><use href="#i-link"/></svg>标识</span></td>
+                      </tr>
+                      <tr>
+                        <td class="primary mono sm">amount</td>
+                        <td><span class="tag"><svg class="ico" width="10" height="10"><use href="#i-activity"/></svg>度量</span></td>
+                      </tr>
+                      <tr>
+                        <td class="primary mono sm">channel_id</td>
+                        <td><span class="tag"><svg class="ico" width="10" height="10"><use href="#i-layers"/></svg>维度</span></td>
+                      </tr>
+                      <tr>
+                        <td class="primary mono sm">status</td>
+                        <td><span class="tag"><svg class="ico" width="10" height="10"><use href="#i-layers"/></svg>维度</span></td>
+                      </tr>
+                      <tr>
+                        <td class="primary mono sm">created_at</td>
+                        <td><span class="tag"><svg class="ico" width="10" height="10"><use href="#i-clock"/></svg>时间</span></td>
+                      </tr>
+                      <tr>
+                        <td class="primary mono sm">updated_at</td>
+                        <td><span class="tag"><svg class="ico" width="10" height="10"><use href="#i-clock"/></svg>时间</span></td>
+                      </tr>
+                      <tr>
+                        <td class="primary mono sm">remark</td>
+                        <td><span class="tag" style="color:var(--text-tertiary)"><svg class="ico" width="10" height="10"><use href="#i-box"/></svg>属性</span></td>
+                      </tr>
+                      <tr>
+                        <td class="primary mono sm">ext_json</td>
+                        <td><span class="badge badge--warning">未配置</span></td>
+                      </tr>
+                    </tbody>
+                  </table>
+
+                  <div style="padding:var(--space-6) var(--space-6) 0">
+                    <div class="banner banner--warning" style="padding:var(--space-4) var(--space-5)">
+                      <svg class="ico" width="15" height="15"><use href="#i-alert"/></svg>
+                      <div><strong>1 个字段未配置语义</strong><span class="mono">ext_json</span> 未参与 NL2DATA 的名词识别，可能影响取数准确度。</div>
+                    </div>
+                  </div>
+                  <div style="padding:var(--space-5) var(--space-6) var(--space-6)">
+                    <div class="field-label" style="margin-bottom:var(--space-3)">表级业务名词</div>
+                    <div class="hstack hstack-3 wrap">
+                      <span class="tag">订单</span>
+                      <span class="tag">成交额</span>
+                      <span class="tag">已完成订单</span>
+                      <span class="tag" style="color:var(--text-tertiary)"><svg class="ico" width="10" height="10"><use href="#i-plus"/></svg>添加</span>
+                    </div>
+                  </div>
+                </div>
+              </aside>
+            </div>
+          </main>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================================================================== -->
+  <!-- 09 模型管理 -->
+  <!-- ==================================================================== -->
+  <section class="pv-board" id="b9">
+    <div class="pv-caption">
+      <div class="pv-caption-left">
+        <h2><span class="n">09</span>模型管理</h2>
+        <p>对应 <code>src/app/model-management/page.tsx</code>。旧版按「对话 / Embedding」两个类型分栏，每个类型各自维护默认来源与默认 Model ID。新版把类型切换提到左栏顶部，右侧统一为「来源表单 + Model ID 列表 + 设为默认」三段，降低两个类型间的认知切换成本。</p>
+      </div>
+      <div class="pv-caption-right">
+        <span class="badge badge--outline">配置页</span>
+        <span class="tag">双类型并列</span>
+      </div>
+    </div>
+
+    <div class="pv-notes">
+      <div class="pv-note"><strong>类型隔离显式化</strong><p>旧版在文案里解释「只会影响当前类型；不会覆盖另一类模型的默认来源」。新版把类型做成顶部显式标签 + 表单内的作用域提示，规则看得见。</p></div>
+      <div class="pv-note"><strong>鉴权不落明文</strong><p>Token 字段展示为脱敏值，编辑态才可修改，并提示「保存后立即生效」。</p></div>
+      <div class="pv-note"><strong>默认项唯一</strong><p>每个类型只有一个默认来源与一个默认 Model ID，界面上用单选语义 + 徽章表达，避免旧版多选项并存导致的状态歧义。</p></div>
+    </div>
+
+    <div class="board-frame">
+      <div class="board">
+        <header class="app-header" data-crumb="模型管理"></header>
+        <div class="app-body">
+          <aside class="app-sidebar" data-nav="model"></aside>
+          <main class="app-main">
+            <div class="workbench">
+
+              <aside class="pane" style="width:256px;flex:none">
+                <div class="pane-head">
+                  <div class="seg" style="width:100%">
+                    <button class="is-active" style="flex:1">对话</button>
+                    <button style="flex:1">Embedding</button>
+                  </div>
+                </div>
+                <div class="pane-body">
+                  <div class="hstack" style="padding:var(--space-4) var(--space-5)">
+                    <span class="field-label">模型来源 <span class="tag">3</span></span>
+                    <button class="btn btn--ghost btn--icon" style="margin-left:auto;width:26px;height:26px"><svg class="ico" width="14" height="14"><use href="#i-plus"/></svg></button>
+                  </div>
+                  <div class="list" style="padding:0 var(--space-2) var(--space-3)">
+                    <div class="row-item is-active" style="padding:var(--space-4)">
+                      <div class="row-item-body">
+                        <div class="row-item-title"><span>DeepSeek 官方</span></div>
+                        <div class="row-item-sub"><span>api.deepseek.com</span></div>
+                        <div class="row-item-tags">
+                          <span class="tag">默认来源</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="row-item" style="padding:var(--space-4)">
+                      <div class="row-item-body">
+                        <div class="row-item-title"><span>内部网关</span></div>
+                        <div class="row-item-sub"><span>llm-gw.internal/v1</span></div>
+                        <div class="row-item-tags"><span class="tag">Bearer Token</span></div>
+                      </div>
+                    </div>
+                    <div class="row-item" style="padding:var(--space-4)">
+                      <div class="row-item-body">
+                        <div class="row-item-title"><span>DashScope 兼容</span></div>
+                        <div class="row-item-sub"><span>dashscope.aliyuncs.com</span></div>
+                        <div class="row-item-tags"><span class="badge badge--warning">未验证</span></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </aside>
+
+              <section class="pane grow">
+                <div class="pane-head pane-head--row">
+                  <div class="stack stack-2">
+                    <div class="hstack hstack-4">
+                      <strong style="font-size:var(--font-size-xl);font-weight:600;letter-spacing:var(--tracking-tighter)">DeepSeek 官方</strong>
+                      <span class="tag"><i class="dot" style="background:var(--brand)"></i>当前类型默认</span>
+                      <span class="badge badge--success badge--pill"><i class="dot" style="background:var(--success-solid)"></i>验证通过</span>
+                    </div>
+                    <div class="hstack hstack-3 sm muted">
+                      <span class="mono">https://api.deepseek.com</span>
+                      <span style="color:var(--text-disabled)">·</span>OpenAI 兼容格式
+                      <span style="color:var(--text-disabled)">·</span>验证于 08:02
+                    </div>
+                  </div>
+                  <div class="hstack hstack-3">
+                    <button class="btn btn--secondary btn--sm"><svg class="ico" width="13" height="13"><use href="#i-link"/></svg>验证</button>
+                    <button class="btn btn--primary btn--sm"><svg class="ico" width="13" height="13"><use href="#i-save"/></svg>保存</button>
+                  </div>
+                </div>
+
+                <div class="pane-body pane-body--pad stack stack-7">
+                  <div class="banner banner--info">
+                    <svg class="ico" width="16" height="16"><use href="#i-info"/></svg>
+                    <div><strong>本页改动只影响「对话」类型</strong>不会覆盖 Embedding 类型的默认来源与默认 Model ID。AI Chat 页面只读取对话类型。</div>
+                  </div>
+
+                  <div class="form-section">
+                    <div class="form-section-head"><svg class="ico" width="15" height="15" style="color:var(--brand)"><use href="#i-globe"/></svg><strong>连接信息</strong></div>
+                    <div class="form-grid">
+                      <div class="field span-2">
+                        <label>Base URL</label>
+                        <input class="input mono" value="https://api.deepseek.com">
+                        <span class="hint">推荐直接填写服务根路径，例如 <span class="mono">https://api.deepseek.com</span>、<span class="mono">https://your-gateway/v1</span>。</span>
+                      </div>
+                      <div class="field">
+                        <label>鉴权方式</label>
+                        <select class="select"><option>Bearer Token</option><option>自定义 Header</option><option>不鉴权</option></select>
+                      </div>
+                      <div class="field">
+                        <label>Token</label>
+                        <input class="input mono" value="sk-••••••••••••••••••••••••3f9c">
+                        <span class="hint">口令已脱敏展示，编辑时仍可修改原始值。</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="form-section">
+                    <div class="form-section-head">
+                      <svg class="ico" width="15" height="15" style="color:var(--brand)"><use href="#i-sparkles"/></svg>
+                      <strong>Model ID 列表</strong>
+                      <span class="hint">该来源默认使用的 Model ID</span>
+                      <button class="btn btn--subtle btn--xs" style="margin-left:auto"><svg class="ico" width="12" height="12"><use href="#i-plus"/></svg>添加 Model ID</button>
+                    </div>
+                    <div class="kv">
+                      <div class="kv-row" style="grid-template-columns:28px 1.6fr 1fr 1fr">
+                        <span class="kv-check"><span class="on"></span></span>
+                        <input class="key" value="deepseek-chat" readonly>
+                        <span style="display:flex;align-items:center"><span class="tag">当前类型默认</span></span>
+                        <span style="display:flex;align-items:center;justify-content:flex-end;gap:var(--space-3)">
+                          <span class="tag">32k 上下文</span>
+                          <svg class="ico" width="13" height="13" style="color:var(--text-tertiary)"><use href="#i-x"/></svg>
+                        </span>
+                      </div>
+                      <div class="kv-row" style="grid-template-columns:28px 1.6fr 1fr 1fr">
+                        <span class="kv-check"><span></span></span>
+                        <input class="key" value="deepseek-reasoner" readonly>
+                        <span style="display:flex;align-items:center"><span class="tag">备选</span></span>
+                        <span style="display:flex;align-items:center;justify-content:flex-end;gap:var(--space-3)">
+                          <span class="tag">64k 上下文</span>
+                          <svg class="ico" width="13" height="13" style="color:var(--text-tertiary)"><use href="#i-x"/></svg>
+                        </span>
+                      </div>
+                      <div class="kv-row" style="grid-template-columns:28px 1.6fr 1fr 1fr">
+                        <span class="kv-check"><span></span></span>
+                        <input class="key" value="deepseek-coder" readonly>
+                        <span style="display:flex;align-items:center"><span class="tag">备选</span></span>
+                        <span style="display:flex;align-items:center;justify-content:flex-end;gap:var(--space-3)">
+                          <span class="tag">16k 上下文</span>
+                          <svg class="ico" width="13" height="13" style="color:var(--text-tertiary)"><use href="#i-x"/></svg>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <aside class="pane" style="width:290px;flex:none">
+                <div class="pane-head" style="padding:var(--space-4) var(--space-6)"><div class="pane-title" style="font-size:var(--font-size-md)">模型总览</div></div>
+                <div class="pane-body pane-body--pad stack stack-6">
+                  <div class="kvpair">
+                    <span class="k">对话类型默认</span>
+                    <div class="v">
+                      <svg class="ico" width="14" height="14" style="color:var(--text-tertiary)"><use href="#i-sparkles"/></svg>
+                      DeepSeek 官方
+                    </div>
+                    <div class="meta"><span class="mono">deepseek-chat</span>·<span>32k 上下文</span></div>
+                  </div>
+
+                  <div class="kvpair">
+                    <span class="k">Embedding 类型默认</span>
+                    <div class="v">
+                      <svg class="ico" width="14" height="14" style="color:var(--text-tertiary)"><use href="#i-layers"/></svg>
+                      内部网关
+                    </div>
+                    <div class="meta"><span class="mono">bge-large-zh</span>·<span>1024 维</span></div>
+                  </div>
+
+                  <div style="height:1px;background:var(--border-hairline)"></div>
+
+                  <div>
+                    <div class="field-label" style="margin-bottom:var(--space-4)">建议操作</div>
+                    <div class="stack stack-3">
+                      <label class="check" style="align-items:flex-start">
+                        <input type="checkbox" checked style="margin-top:3px">
+                        <span>启用流式响应<br><span class="hint">对话页面将使用 SSE 增量输出</span></span>
+                      </label>
+                      <label class="check" style="align-items:flex-start">
+                        <input type="checkbox" style="margin-top:3px">
+                        <span>失败时自动切换备选来源<br><span class="hint">主来源连续失败 3 次后切换</span></span>
+                      </label>
+                      <label class="check" style="align-items:flex-start">
+                        <input type="checkbox" checked style="margin-top:3px">
+                        <span>记录请求用量<br><span class="hint">按 Model ID 统计 token 消耗</span></span>
+                      </label>
+                    </div>
+                  </div>
+
+                  <div class="banner banner--success">
+                    <svg class="ico" width="16" height="16"><use href="#i-check-circle"/></svg>
+                    <div><strong>本月用量 2.14M tokens</strong>估算成本 ¥18.60，较上月下降 12%。</div>
+                  </div>
+                </div>
+              </aside>
+            </div>
+          </main>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<script>
+(function () {
+  var NAV = [
+    { id: 'mock',      name: 'Mock 接口',  icon: 'i-server',   count: '128', path: '/' },
+    { id: 'client',    name: 'API 接入',   icon: 'i-zap',      count: '36' },
+    { id: 'dbapi',     name: 'DB API',     icon: 'i-db',       count: '54' },
+    { id: 'nl2data',   name: 'NL2DATA',    icon: 'i-chat' },
+    { id: 'forward',   name: 'API 编排',   icon: 'i-refresh',  count: '19' },
+    { id: 'scheduled', name: '定时任务',   icon: 'i-clock',    count: '12' },
+    { id: 'official',  name: '正式接口',   icon: 'i-globe',    count: '96' },
+    { id: 'trace',     name: '调用追踪',   icon: 'i-activity' }
+  ];
+  var BOTTOM = [
+    { id: 'model',  name: '模型管理',   icon: 'i-sparkles' },
+    { id: 'dbinst', name: '数据库实例', icon: 'i-database', count: '5' }
+  ];
+
+  function link(item, active) {
+    var count = item.count ? '<span class="count">' + item.count + '</span>' : '';
+    return '<a class="nav-link' + (item.id === active ? ' is-active' : '') + '" href="#">' +
+             '<svg class="ico" width="16" height="16"><use href="#' + item.icon + '"/></svg>' +
+             '<span>' + item.name + '</span>' + count +
+           '</a>';
+  }
+
+  document.querySelectorAll('[data-nav]').forEach(function (el) {
+    var active = el.getAttribute('data-nav');
+    el.innerHTML =
+      '<div class="nav-label" style="padding-top:0">主菜单</div>' +
+      NAV.map(function (i) { return link(i, active); }).join('') +
+      '<div class="nav-spacer"></div>' +
+      '<div class="nav-label">系统配置</div>' +
+      BOTTOM.map(function (i) { return link(i, active); }).join('') +
+      '<div class="sidebar-status">' +
+        '<div class="sidebar-status-head"><i class="dot" style="background:var(--success-solid)"></i>本地节点运行中</div>' +
+        '<p>全部服务正常 · 端口 3000 · 同步于 08:14</p>' +
+      '</div>';
+  });
+
+  document.querySelectorAll('[data-crumb]').forEach(function (el) {
+    var leaf = el.getAttribute('data-crumb');
+    el.innerHTML =
+      '<div class="app-header-left">' +
+        '<div class="app-brand">' +
+          '<div class="app-mark">F</div>' +
+          '<div class="app-brand-txt"><strong>Forge</strong><span>xinsd-api</span></div>' +
+        '</div>' +
+        '<div class="app-crumb"><span>工作台</span><span class="sep">/</span><b>' + leaf + '</b></div>' +
+      '</div>' +
+      '<div class="app-header-right">' +
+        '<button class="cmd-trigger">' +
+          '<svg class="ico" width="14" height="14"><use href="#i-search"/></svg>' +
+          '<span>搜索接口或命令…</span><kbd>⌘K</kbd>' +
+        '</button>' +
+        '<span class="env-chip"><i class="dot" style="background:var(--success-solid)"></i>PROD-ENV</span>' +
+        '<button class="btn btn--ghost btn--icon" title="通知"><svg class="ico" width="16" height="16"><use href="#i-bell"/></svg></button>' +
+        '<span class="avatar">鑫</span>' +
+      '</div>';
+  });
+
+  /* 缩放 */
+  var scaleSeg = document.getElementById('scaleSeg');
+  scaleSeg.addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b) return;
+    scaleSeg.querySelectorAll('button').forEach(function (x) { x.classList.remove('is-active'); });
+    b.classList.add('is-active');
+    document.documentElement.style.setProperty('--scale', b.getAttribute('data-scale'));
+  });
+
+  /* 主题 */
+  var html = document.documentElement;
+  var toggle = document.getElementById('themeToggle');
+  var label = document.getElementById('themeLabel');
+  toggle.addEventListener('click', function () {
+    var next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    html.setAttribute('data-theme', next);
+    label.textContent = next === 'dark' ? '浅色' : '深色';
+    toggle.querySelector('use').setAttribute('href', next === 'dark' ? '#i-sun' : '#i-moon');
+  });
+})();
+</script>
+</body>
+</html>

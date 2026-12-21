@@ -1,0 +1,22 @@
+# 正式接口对外调用服务。管理平台继续用默认配置，本配置只在 OfficialRuntimeApplication 启动时生效。
+server:
+  port: ${RUNTIME_PORT:8081}
+
+spring:
+  application:
+    name: apiforge-runtime
+  flyway:
+    enabled: false
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+app:
+  # 编排里冻结的 mock 仍回调管理平台上的 /mock，不把 mock 暴露在本服务
+  public-base-url: ${APP_PUBLIC_BASE_URL:http://127.0.0.1:8080}
+  xxl:
+    # 调度执行器只留在管理平台，避免两个进程抢 9999
+    admin-addresses: ""

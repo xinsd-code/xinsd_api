@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Forge 2.1 · 现状 vs 落地后 对比原型</title>
+<!-- 左栏如实还原当前代码：仍在用 Plus Jakarta Sans（globals.css:2） -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<style>
+/* =====================================================================
+   本文件为「方向对照」用，刻意内联两套样式，互不干扰：
+   .old-*   还原 frontend/src 当前实现（globals.css / Sidebar.tsx / page.module.css）
+   .new-*   使用 design-system/tokens.css v2.1 语义令牌（此处以字面值内联，
+            数值与 tokens.css 明色主题逐一对齐，由 verify-token-mirror.sh 校验）
+   ===================================================================== */
+/* 【仅左栏】按现状保留 Google Fonts 外链（Plus Jakarta Sans / JetBrains Mono），
+   目的是「如实还原当前代码的观感」。这与本方案 D3 / §2.3「移除 Google Fonts、
+   改用系统字体栈」的主张并不矛盾 —— 右栏正是不依赖任何外链的对照面。
+   断网或内网环境下，左栏字体将回退为系统字体，本对比页由此成为移除外链的必要性现场实证。 */
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300..800&family=JetBrains+Mono:wght@400;500&display=swap');
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: #eef1f5;
+  color: #0f172a;
+  font-family: system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+
+/* ---------- 页面框架 ---------- */
+.page-head { padding: 28px 32px 8px; }
+.page-head h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+.page-head p { margin: 8px 0 0; font-size: 13px; color: #5d666f; max-width: 90ch; line-height: 1.6; }
+.page-head code { font-family: ui-monospace, Menlo, monospace; background: #e6eaf0; padding: 1px 5px; border-radius: 3px; font-size: 12px; }
+
+.compare { display: grid; grid-template-columns: 118px 1fr 1fr; gap: 0; padding: 20px 32px 48px; align-items: stretch; }
+.col-head { position: sticky; top: 0; z-index: 5; padding: 10px 14px; font-size: 12px; font-weight: 600; }
+.col-head.old { background: #fdecec; color: #a82d2e; border-bottom: 2px solid #ef4444; border-radius: 6px 6px 0 0; }
+.col-head.new { background: #e9f1fb; color: #17416c; border-bottom: 2px solid #255487; border-radius: 6px 6px 0 0; }
+.col-head .tag { display: block; font-weight: 400; font-size: 11px; margin-top: 2px; opacity: .8; }
+
+.cell-label { padding: 14px 14px 14px 4px; font-size: 12px; font-weight: 600; color: #434b54; }
+.cell-label small { display: block; font-weight: 400; color: #868d95; margin-top: 3px; line-height: 1.4; }
+
+.pane { padding: 16px; border-radius: 0; min-height: 74px; display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.pane.old { background: #ffffff; border-left: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0; }
+.pane.new { background: #F6F8FA; border-right: 1px solid #e2e8f0; }
+.row > .pane.old, .row > .cell-label { border-top: 1px solid #e2e8f0; }
+.pane.old.last, .pane.new.last { border-bottom: 1px solid #e2e8f0; border-radius: 0 0 6px 6px; }
+.pane.old.last { border-bottom-left-radius: 6px; }
+.pane.new.last { border-bottom-right-radius: 6px; }
+
+.note { flex-basis: 100%; font-size: 11px; line-height: 1.5; padding-top: 8px; margin-top: 4px; border-top: 1px dashed #d3d9e0; }
+.old .note { color: #a82d2e; }
+.new .note { color: #17416c; }
+.note b { font-family: ui-monospace, Menlo, monospace; }
+
+/* =====================================================================
+   左栏：现状（Forge ≤ 2.0）
+   font: Plus Jakarta Sans · primary #0f172a · accent 蓝 #3b82f6 / 绿 #10b981
+   radius 4/6/8/12/16 · card shadow · uppercase 小标签 · hover translateY
+   ===================================================================== */
+.old-side { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; letter-spacing: -0.011em; }
+
+/* 侧栏项 */
+.old-nav { display: flex; flex-direction: column; gap: 4px; width: 190px; }
+.old-group { padding: 0 4px 6px; font-size: 11px; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.05em; }
+.old-link { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 8px; color: #475569; font-weight: 500; font-size: 14px; }
+.old-link .ic { width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; }
+.old-link.active { background: #ffffff; color: #0f172a; font-weight: 600; box-shadow: 0 1px 2px 0 rgb(0 0 0 / .05), 0 0 0 1px #e2e8f0; }
+
+/* 按钮 */
+.old-btn { display: inline-flex; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 8px; font-family: inherit; font-size: 14px; font-weight: 600; border: 1px solid transparent; cursor: pointer; }
+.old-btn.primary { background: #0f172a; color: #ffffff; }
+.old-btn.primary:hover { background: #1e293b; transform: translateY(-1px); box-shadow: 0 4px 6px -1px rgb(0 0 0 / .1), 0 2px 4px -2px rgb(0 0 0 / .1); }
+.old-btn.secondary { background: #ffffff; color: #0f172a; border-color: #e2e8f0; box-shadow: 0 1px 2px 0 rgb(0 0 0 / .05); }
+.old-btn.ghost { background: transparent; color: #475569; }
+.old-btn.danger { background: #ef4444; color: #ffffff; border-color: #ef4444; }
+.old-btn.danger:hover { background: #dc2626; transform: translateY(-1px); }
+
+/* 输入框 */
+.old-input { width: 260px; padding: 10px 14px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; font-family: inherit; font-size: 14px; color: #0f172a; }
+.old-input.focus { border-color: #0f172a; box-shadow: 0 0 0 3px rgba(15, 23, 42, .08); }
+
+/* 表格片段 */
+.old-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.old-table th { text-align: left; background: #f8fafc; color: #475569; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.03em; padding: 12px 14px; border-bottom: 1px solid #e2e8f0; }
+.old-table td { padding: 12px 14px; border-bottom: 1px solid #e2e8f0; color: #475569; }
+.old-table tr:hover td { background: #f8fafc; }
+.old-method { display: inline-flex; width: 52px; height: 22px; align-items: center; justify-content: center; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700; }
+.old-method.get { background: #eff6ff; color: #2563eb; }
+
+/* 状态徽章 / 圆点 */
+.old-badge { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: 6px; background: #ecfdf5; color: #059669; font-size: 11px; font-weight: 700; }
+.old-dot { width: 8px; height: 8px; border-radius: 50%; background: #10b981; }
+
+/* 开关（绿，globals .status-toggle.active） */
+.old-switch { width: 36px; height: 20px; border-radius: 9999px; background: #10b981; position: relative; }
+.old-switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #ffffff; transform: translateX(16px); box-shadow: 0 1px 2px rgba(0,0,0,.1); }
+.old-switch.off { background: #e2e8f0; }
+.old-switch.off::after { transform: none; }
+
+/* 空态 */
+.old-empty { width: 100%; text-align: center; padding: 22px; }
+.old-empty .ring { width: 44px; height: 44px; margin: 0 auto 10px; border-radius: 50%; border: 2px dashed #e2e8f0; display: flex; align-items: center; justify-content: center; color: #94a3b8; }
+.old-empty strong { display: block; font-size: 15px; color: #0f172a; }
+.old-empty p { margin: 6px 0 0; font-size: 13px; color: #94a3b8; }
+
+/* 代码块（浅底单色，globals .codeBlock：--color-bg-subtle + --color-text-secondary） */
+.old-code { width: 100%; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 14px; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 1.7; color: #475569; }
+.old-code .k, .old-code .s, .old-code .n, .old-code .c { color: inherit; }
+
+/* 浮层卡片（大圆角 + 重阴影 + 大写标题） */
+.old-pop { width: 100%; max-width: 320px; background: #ffffff; border-radius: 16px; box-shadow: 0 20px 25px -5px rgb(0 0 0 / .1), 0 8px 10px -6px rgb(0 0 0 / .1); padding: 16px; }
+.old-pop .t { font-size: 13px; font-weight: 600; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.05em; }
+.old-pop .big { font-size: 32px; font-weight: 800; color: #0f172a; line-height: 1.1; margin-top: 4px; }
+.old-pop .m { font-size: 13px; color: #94a3b8; margin-top: 4px; }
+
+/* =====================================================================
+   右栏：Forge 2.1 落地后（值取自 tokens.css 明色主题）
+   系统字体栈 · 品牌钢蓝 #255487 · 主按钮墨色 #151A20 · 圆角 2/3/4/6/8
+   卡片无阴影 · 无大写 · 无位移 · 代码恒深底
+   ===================================================================== */
+.new-side {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  letter-spacing: 0;
+  /* 局部令牌镜像 —— 数值取自 design-system/tokens.css v2.1 明色主题（快照日期 2026-10-14）。
+     为便于本文件单文件独立打开而内联，等价于 tokens.css 的 Semantic 层取值；
+     tokens.css 若有更新，必须同步本区块。每行注释标明其 tokens.css 来源表达式，
+     由 design-system/verify-token-mirror.sh 自动校验（漂移即非 0 退出）。 */
+  --brand: #255487;              /* var(--forge-brand-600) */
+  --brand-text: #255487;         /* var(--forge-brand-600) */
+  --brand-subtle: #EDF4FD;       /* var(--forge-brand-50) */
+  --brand-border: #C0D7F2;       /* var(--forge-brand-200) */
+  --control-primary-bg: #151A20; /* var(--forge-ink-900) */
+  --control-primary-fg: #FBFCFE; /* var(--forge-ink-25) */
+  --surface-default: #FFFFFF;    /* var(--forge-ink-0) */
+  --surface-canvas: #F6F8FA;     /* var(--forge-ink-50) */
+  --surface-sunken: #EFF2F6;     /* var(--forge-ink-100) */
+  --surface-inset: #F6F8FA;      /* var(--forge-ink-50) */
+  --surface-hover: #EFF2F6;      /* var(--forge-ink-100) */
+  --surface-selected: #EDF4FD;   /* var(--forge-brand-50) */
+  --text-primary: #151A20;       /* var(--forge-ink-900) */
+  --text-secondary: #434B54;     /* var(--forge-ink-600) */
+  --text-tertiary: #5D666F;      /* var(--forge-ink-500) */
+  --border-hairline: #E6EAEF;    /* var(--forge-ink-150) */
+  --border-subtle: #DBE0E6;      /* var(--forge-ink-200) */
+  --border-default: #C5CBD2;     /* var(--forge-ink-300) */
+  --border-field: #868D95;       /* var(--forge-ink-400) */
+  --success-text: #186B45;       /* var(--forge-success-600) */
+  --success-subtle: #E9F8EE;     /* oklch(96.5% 0.020 158) */
+  --danger: #A82D2E;             /* var(--forge-danger-600) */
+  --danger-subtle: #FFEFED;      /* oklch(96.5% 0.020 25) */
+  --code-bg: #0C1016;            /* var(--forge-code-bg) */
+  --focus-ring: #386BA3;         /* var(--forge-brand-500) */
+}
+.new-side { color: var(--text-primary); font-size: 14px; }
+
+/* 侧栏项 */
+.new-nav { display: flex; flex-direction: column; gap: 2px; width: 190px; }
+.new-group { padding: 8px 8px 6px; font-size: 11px; font-weight: 500; color: var(--text-tertiary); letter-spacing: 0.01em; }
+.new-link { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border-radius: 4px; color: var(--text-secondary); font-weight: 500; font-size: 14px; border-left: 2px solid transparent; }
+.new-link .ic { width: 18px; height: 18px; display: flex; align-items: center; justify-content: center; color: var(--text-tertiary); }
+.new-link.active { background: var(--surface-selected); color: var(--brand-text); font-weight: 600; border-left-color: var(--brand); }
+.new-link.active .ic { color: var(--brand); }
+
+/* 按钮 */
+.new-btn { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 14px; border-radius: 4px; font-family: inherit; font-size: 14px; font-weight: 600; border: 1px solid transparent; cursor: pointer; }
+.new-btn.primary { background: var(--control-primary-bg); color: var(--control-primary-fg); border-color: var(--control-primary-bg); }
+.new-btn.primary:hover { background: #20262C; }
+.new-btn.secondary { background: var(--surface-default); color: var(--text-primary); border-color: var(--border-default); }
+.new-btn.secondary:hover { background: var(--surface-hover); border-color: #5D666F; }
+.new-btn.ghost { background: transparent; color: var(--text-secondary); }
+.new-btn.ghost:hover { background: var(--surface-hover); }
+.new-btn.danger { background: var(--danger); color: #fff; }
+
+/* 输入框 */
+.new-input { width: 260px; height: 32px; padding: 0 12px; background: var(--surface-default); border: 1px solid var(--border-field); border-radius: 4px; font-family: inherit; font-size: 14px; color: var(--text-primary); }
+.new-input.focus { outline: 2px solid var(--focus-ring); outline-offset: 1px; border-color: var(--border-field); }
+.new-input::placeholder { color: #868D95; }
+
+/* 表格片段 */
+.new-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
+.new-table th { text-align: left; background: var(--surface-inset); color: var(--text-tertiary); font-size: 12px; font-weight: 500; padding: 8px 12px; border-bottom: 1px solid var(--border-hairline); }
+.new-table td { padding: 11px 12px; border-bottom: 1px solid var(--border-hairline); color: var(--text-secondary); }
+.new-table tbody tr:hover td { background: var(--surface-hover); }
+.new-table .num { font-family: ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; }
+.new-method { display: inline-flex; min-width: 46px; height: 19px; align-items: center; justify-content: center; border-radius: 2px; font-family: ui-monospace, monospace; font-size: 12px; font-weight: 600; }
+.new-method.get { background: var(--brand-subtle); color: var(--brand-text); }
+
+/* 徽章 / 圆点 */
+.new-badge { display: inline-flex; align-items: center; gap: 6px; height: 18px; padding: 0 8px; border-radius: 2px; background: var(--success-subtle); color: var(--success-text); font-size: 11px; font-weight: 500; }
+.new-tag { display: inline-flex; align-items: center; height: 18px; padding: 0 8px; border-radius: 2px; background: var(--surface-sunken); color: var(--text-secondary); font-size: 11px; font-weight: 500; }
+.new-dot { width: 6px; height: 6px; border-radius: 9999px; background: var(--brand); }
+
+/* 开关（品牌钢蓝，prototype.css .switch input:checked） */
+.new-switch { width: 30px; height: 17px; border-radius: 9999px; background: var(--brand); position: relative; }
+.new-switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 9999px; background: #fff; transform: translateX(13px); }
+.new-switch.off { background: #5D666F; }
+.new-switch.off::after { transform: none; }
+
+/* 空态 */
+.new-empty { width: 100%; text-align: center; padding: 22px; }
+.new-empty .box { width: 48px; height: 48px; margin: 0 auto 12px; border-radius: 8px; background: var(--surface-sunken); border: 1px solid var(--border-hairline); display: flex; align-items: center; justify-content: center; color: var(--text-tertiary); }
+.new-empty strong { display: block; font-size: 16px; font-weight: 600; color: var(--text-primary); }
+.new-empty p { margin: 6px 0 0; font-size: 14px; color: var(--text-tertiary); }
+
+/* 代码块（恒深底） */
+.new-code { width: 100%; background: var(--code-bg); border: 1px solid var(--border-subtle); border-radius: 4px; padding: 12px 14px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; line-height: 1.7; color: #DEE2E7; }
+.new-code .k { color: #97BBE4; } .new-code .s { color: #7FD0A2; } .new-code .n { color: #E4B77E; } .new-code .c { color: #7D848C; }
+
+/* 浮层卡片（无重阴影 + 1px 描边 + 小圆角 + 无大写） */
+.new-pop { width: 100%; max-width: 320px; background: var(--surface-default); border: 1px solid var(--border-default); border-radius: 6px; box-shadow: 0 1px 2px rgba(21,26,32,.06), 0 6px 16px -4px rgba(21,26,32,.10); padding: 14px; }
+.new-pop .t { font-size: 11px; font-weight: 500; color: var(--text-tertiary); }
+.new-pop .big { font-family: ui-monospace, Menlo, monospace; font-size: 16px; font-weight: 500; color: var(--text-primary); line-height: 1.2; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.new-pop .m { font-size: 12px; color: var(--text-tertiary); margin-top: 6px; }
+
+/* 页面头部 */
+.old-appbar { width: 100%; height: 64px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; background: rgba(255,255,255,.8); border-bottom: 1px solid #e2e8f0; border-radius: 8px; }
+.old-appbar .brand { display: flex; align-items: center; gap: 12px; }
+.old-appbar .mark { width: 32px; height: 32px; border-radius: 8px; background: #0f172a; color: #fff; font-weight: 800; font-size: 16px; display: flex; align-items: center; justify-content: center; }
+.old-appbar .tt { font-size: 16px; font-weight: 700; color: #0f172a; letter-spacing: -0.02em; }
+.old-appbar .st { font-size: 11px; color: #94a3b8; font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em; }
+.old-env { height: 32px; padding: 0 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 9999px; display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #475569; }
+.old-env .d { width: 6px; height: 6px; border-radius: 50%; background: #10b981; }
+
+.new-appbar { width: 100%; height: 48px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; background: var(--surface-default); border-bottom: 1px solid var(--border-subtle); border-radius: 6px; }
+.new-appbar .brand { display: flex; align-items: center; gap: 10px; }
+.new-appbar .mark { width: 30px; height: 30px; border-radius: 4px; background: var(--control-primary-bg); color: #fff; font-weight: 700; font-size: 15px; display: flex; align-items: center; justify-content: center; }
+.new-appbar .tt { font-size: 14px; font-weight: 600; color: var(--text-primary); }
+.new-appbar .st { font-size: 11px; font-weight: 400; color: var(--text-tertiary); letter-spacing: 0.01em; }
+.new-env { height: 24px; padding: 0 8px; background: var(--surface-sunken); border: 1px solid var(--border-subtle); border-radius: 3px; display: flex; align-items: center; gap: 6px; font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: var(--text-tertiary); }
+.new-env .d { width: 6px; height: 6px; border-radius: 9999px; background: var(--brand); }
+
+/* 按钮四态 */
+.state-cap { display: block; text-align: center; font-size: 10px; margin-top: 6px; color: #94a3b8; }
+.new-side .state-cap { color: var(--text-tertiary); }
+.state-col { display: flex; flex-direction: column; align-items: center; }
+.old-btn.primary.is-hover { background: #1e293b; transform: translateY(-1px); box-shadow: 0 4px 6px -1px rgb(0 0 0 / .1), 0 2px 4px -2px rgb(0 0 0 / .1); }
+.old-btn.primary.is-active { background: #1e293b; }
+.old-btn.primary.is-disabled { background: #0f172a; opacity: .5; cursor: not-allowed; }
+.new-btn.primary.is-hover { background: #20262C; }
+.new-btn.primary.is-active { background: #090D11; }
+.new-btn.primary.is-disabled { background: var(--control-primary-bg); opacity: .45; cursor: not-allowed; }
+
+/* =====================================================================
+   深色主题速览（等价 <html data-theme="dark">）
+   数值取自 design-system/tokens.css v2.1 [data-theme='dark']；
+   每行注释标明来源表达式，由 verify-token-mirror.sh 校验。
+   ===================================================================== */
+.dark-scope {
+  /* 暗色令牌镜像（tokens.css v2.1 [data-theme='dark']，快照 2026-10-14） */
+  --surface-canvas: #06080C;     /* oklch(13.5% 0.010 252) */
+  --surface-default: #12161B;    /* oklch(20.0% 0.012 252) */
+  --surface-raised: #1E2329;     /* oklch(25.5% 0.013 252) */
+  --text-primary: #DEE2E7;       /* oklch(91.0% 0.008 252) */
+  --text-secondary: #9FA5AC;     /* oklch(72.0% 0.012 252) */
+  --text-tertiary: #7D848C;      /* oklch(61.0% 0.014 252) */
+  --border-subtle: #272C32;      /* oklch(29.0% 0.013 252) */
+  --border-default: #323940;     /* oklch(34.0% 0.015 252) */
+  --border-field: #424A53;       /* oklch(40.5% 0.018 252) */
+  --brand: #6C99CB;              /* var(--forge-brand-400) */
+  --control-primary-bg: #F6F8FA; /* var(--forge-ink-50) */
+  --control-primary-fg: #090D11; /* var(--forge-ink-950) */
+  --success-text: #7DD3A3;       /* oklch(80.0% 0.110 158) */
+  --success-subtle: #0C2518;     /* oklch(24.0% 0.040 158) */
+  --danger: #FDA19A;             /* oklch(80.0% 0.110 25) */
+  --danger-subtle: #331513;      /* oklch(24.0% 0.050 25) */
+  font-family: system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  background: var(--surface-canvas); color: var(--text-primary);
+}
+.dark-scope .d-card { background: var(--surface-default); border: 1px solid var(--border-subtle); border-radius: 6px; padding: 14px; }
+.dark-scope .d-pill { display: inline-flex; align-items: center; gap: 6px; height: 18px; padding: 0 8px; border-radius: 2px; font-size: 11px; font-weight: 500; }
+.dark-scope .d-btn { display: inline-flex; align-items: center; height: 32px; padding: 0 14px; border-radius: 4px; font-family: inherit; font-size: 14px; font-weight: 600; border: 1px solid transparent; cursor: pointer; }
+.dark-scope .d-input { height: 32px; padding: 0 12px; background: var(--surface-default); border: 1px solid var(--border-field); border-radius: 4px; color: var(--text-primary); font-family: inherit; font-size: 14px; outline: 2px solid var(--brand); outline-offset: 1px; }
+.dark-scope .d-switch { width: 30px; height: 17px; border-radius: 9999px; background: var(--brand); position: relative; display: inline-block; }
+.dark-scope .d-switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 9999px; background: #fff; transform: translateX(13px); }
+
+.ic svg { display: block; }
+</style>
+</head>
+<body>
+<div class="page-head">
+  <h1>Forge 2.1「收敛 + 去 AI 味」· 现状 vs 落地后</h1>
+  <div style="margin-top:12px; padding:12px 16px; border-left:3px solid #255487; background:#e9f1fb; color:#17416c; font-size:13px; line-height:1.6; max-width:100ch; border-radius:0 6px 6px 0;">
+    <strong>设计意图：</strong>把界面从「通用 SaaS / AI 产品观感」收敛为「冷静、可信的开发者工作台」——<strong>颜色只做信号、层级只靠描边与明度、动效只解释因果</strong>。左栏是现状，右栏是目标，逐项对照即可读出差异动机。
+  </div>
+  <p>
+    左栏如实还原 <code>frontend/src</code> 当前实现的观感（Plus Jakarta Sans、<code>--color-primary #0f172a</code>、
+    蓝 <code>#3b82f6</code> / 绿 <code>#10b981</code> 三色、8–16px 圆角、卡片阴影、全大写小标签、绿色开关、浅底代码）。
+    右栏使用 <code>design-system/tokens.css</code> v2.1 明色令牌（系统字体栈、品牌钢蓝 <code>#255487</code>、
+    主按钮墨色 <code>#151A20</code>、2/3/4/6/8px 圆角、卡片无阴影、无大写、无悬停位移、代码恒深底）。
+    <strong>左栏不美化、不修补 —— 它的作用是被替换。</strong>
+  </p>
+  <p style="margin-top:10px; font-size:12px; color:#5d666f; line-height:1.6; max-width:100ch;">
+    <strong>字体说明：</strong>左栏按现状<b>保留 Google Fonts 外链</b>（Plus Jakarta Sans / JetBrains Mono），仅为还原真实观感；
+    右栏使用<b>系统字体栈、不依赖任何外链</b>。断网 / 内网环境下左栏字体将回退为系统字体 —— 这本身即印证了 D3「移除 Google Fonts 外链」的必要性。
+  </p>
+  <p style="margin-top:6px; font-size:12px; color:#5d666f; line-height:1.6; max-width:100ch;">
+    <strong>数值来源：</strong>右栏令牌为 <code>design-system/tokens.css</code> v2.1 明色主题的<b>内联镜像</b>（快照 2026-10-14）；
+    为便于本页单文件独立打开而内联，运行时等价于 tokens.css 的 Semantic 层取值。<code>tokens.css</code> 若有更新需同步本页，
+    一致性由 <code>design-system/verify-token-mirror.sh</code> 校验（漂移即非 0 退出）。
+  </p>
+</div>
+
+<div class="compare">
+  <!-- 表头 -->
+  <div></div>
+  <div class="col-head old">① 现状（Forge ≤ 2.0）<span class="tag">src 当前实现 · 仅供对照</span></div>
+  <div class="col-head new">② Forge 2.1 落地后<span class="tag">design-system/tokens.css · 目标</span></div>
+
+  <!-- 0 页面头部 -->
+  <div class="cell-label">页面头部<br><small>品牌 / 标题 / 环境标</small></div>
+  <div class="pane old old-side">
+    <div class="old-appbar">
+      <div class="brand">
+        <div class="mark">F</div>
+        <div><div class="tt">Forge</div><div class="st">API STUDIO</div></div>
+      </div>
+      <div class="old-env"><span class="d"></span>PROD-ENV</div>
+    </div>
+    <div class="note">高 <b>64px</b> · 半透明毛玻璃底 <b>rgba(255,255,255,.8)</b>；字标近黑圆角 8px；副标 <b>全大写 "API STUDIO"</b>；环境标胶囊形（radius full）+ <b>绿色点</b>。</div>
+  </div>
+  <div class="pane new new-side">
+    <div class="new-appbar">
+      <div class="brand">
+        <div class="mark">F</div>
+        <div><div class="tt">Forge</div><div class="st">API Studio</div></div>
+      </div>
+      <div class="new-env"><span class="d"></span>PROD-ENV</div>
+    </div>
+    <div class="note">高 <b>48px</b>（工作台更密）· 实底 <b>--surface-default</b> + hairline；字标墨色圆角 6px；副标 <b>去大写</b>（11px/400 tertiary）；环境标 <b>圆角 3px 等宽</b> + 品牌钢蓝点。</div>
+  </div>
+
+  <!-- 1 侧栏导航 -->
+  <div class="cell-label">侧栏导航项<br><small>默认 / 选中 / 分组标题</small></div>
+  <div class="pane old old-side">
+    <div class="old-nav">
+      <div class="old-group">主菜单</div>
+      <div class="old-link"><span class="ic">◧</span>Mock 接口</div>
+      <div class="old-link active"><span class="ic">◨</span>API 接入</div>
+    </div>
+    <div class="note">分组标题：<b>11px/700 uppercase + letter-spacing .05em</b>（中文套拉丁全大写）。选中态：<b>白底 + shadow-sm + 1px 环</b>，圆角 8px，文字近黑。</div>
+  </div>
+  <div class="pane new new-side">
+    <div class="new-nav">
+      <div class="new-group">主菜单</div>
+      <div class="new-link"><span class="ic">◧</span>Mock 接口</div>
+      <div class="new-link active"><span class="ic">◨</span>API 接入</div>
+    </div>
+    <div class="note">分组标题：<b>11px/500 无大写</b>，字距 0.01em。选中态：<b>品牌浅底 #EDF4FD + 左 2px 钢蓝竖条 + 图标染色</b>（三重编码），圆角 4px。</div>
+  </div>
+
+  <!-- 2 按钮 -->
+  <div class="cell-label">按钮<br><small>主 / 次 / 幽灵 / 危险</small></div>
+  <div class="pane old old-side">
+    <button class="old-btn primary">新建接口</button>
+    <button class="old-btn secondary">取消</button>
+    <button class="old-btn ghost">更多</button>
+    <button class="old-btn danger">删除</button>
+    <div class="note">主按钮 = <b>--color-primary #0f172a</b> 实底；悬停 <b>translateY(-1px) + shadow-md</b>（位移）。圆角 8px。</div>
+  </div>
+  <div class="pane new new-side">
+    <button class="new-btn primary">新建接口</button>
+    <button class="new-btn secondary">取消</button>
+    <button class="new-btn ghost">更多</button>
+    <button class="new-btn danger">删除</button>
+    <div class="note">主按钮 = <b>--control-primary-bg #151A20</b> 墨色实底（<b>不是</b>品牌色）；悬停<b>只换底色，无位移、无新阴影</b>。圆角 4px。</div>
+  </div>
+
+  <!-- 2b 按钮四态 -->
+  <div class="cell-label">主按钮四态<br><small>默认 / 悬停 / 按下 / 禁用</small></div>
+  <div class="pane old old-side">
+    <div class="state-col"><button class="old-btn primary">新建接口</button><span class="state-cap">默认</span></div>
+    <div class="state-col"><button class="old-btn primary is-hover">新建接口</button><span class="state-cap">悬停（上浮+阴影）</span></div>
+    <div class="state-col"><button class="old-btn primary is-active">新建接口</button><span class="state-cap">按下</span></div>
+    <div class="state-col"><button class="old-btn primary is-disabled">新建接口</button><span class="state-cap">禁用</span></div>
+    <div class="note">悬停 <b>translateY(-1px) + shadow-md</b>（廉价愉悦感）；按下仅移除外浮；禁用靠 <b>opacity .5</b> 粗略表达，颜色未专门取值。</div>
+  </div>
+  <div class="pane new new-side">
+    <div class="state-col"><button class="new-btn primary">新建接口</button><span class="state-cap">默认</span></div>
+    <div class="state-col"><button class="new-btn primary is-hover">新建接口</button><span class="state-cap">悬停（仅换底色）</span></div>
+    <div class="state-col"><button class="new-btn primary is-active">新建接口</button><span class="state-cap">按下</span></div>
+    <div class="state-col"><button class="new-btn primary is-disabled">新建接口</button><span class="state-cap">禁用</span></div>
+    <div class="note">四态<b>只靠底色明度阶梯</b>（#151A20→#20262C→#090D11）+ 统一 disabled 处理；<b>无位移、无阴影</b>。</div>
+  </div>
+
+  <!-- 3 输入框 -->
+  <div class="cell-label">输入框<br><small>默认 / 聚焦</small></div>
+  <div class="pane old old-side">
+    <input class="old-input" placeholder="接口名称" />
+    <input class="old-input focus" value="已聚焦" />
+    <div class="note">描边 <b>#e2e8f0</b>（对白 1.33:1，不达标）；聚焦 <b>border 近黑 + 3px 黑环</b>，环用 rgba 硬编码。</div>
+  </div>
+  <div class="pane new new-side">
+    <input class="new-input" placeholder="接口名称" />
+    <input class="new-input focus" value="已聚焦" />
+    <div class="note">描边 <b>--border-field #868D95</b>（3.36:1，达非文本 3:1）；聚焦 <b>2px 钢蓝焦点环</b>（<code>--focus-ring</code>）+ 1px 偏移。高度统一 32px。</div>
+  </div>
+
+  <!-- 4 表格 -->
+  <div class="cell-label">表格行<br><small>表头 / 数据行 / 方法徽章</small></div>
+  <div class="pane old old-side" style="display:block">
+    <table class="old-table">
+      <thead><tr><th>方法</th><th>路径</th><th>调用量</th></tr></thead>
+      <tbody>
+        <tr><td><span class="old-method get">GET</span></td><td>/api/v1/users</td><td>12,480</td></tr>
+        <tr><td><span class="old-method get">GET</span></td><td>/mock/orders</td><td>3,021</td></tr>
+      </tbody>
+    </table>
+    <div class="note">表头 <b>12px/800 全大写 + #475569</b>（--color-text-secondary）；行分隔 #e2e8f0；方法徽章 #eff6ff/#2563eb；数字非等宽。</div>
+  </div>
+  <div class="pane new new-side" style="display:block">
+    <table class="new-table">
+      <thead><tr><th>方法</th><th>路径</th><th>调用量</th></tr></thead>
+      <tbody>
+        <tr><td><span class="new-method get">GET</span></td><td class="num">/api/v1/users</td><td class="num">12,480</td></tr>
+        <tr><td><span class="new-method get">GET</span></td><td class="num">/mock/orders</td><td class="num">3,021</td></tr>
+      </tbody>
+    </table>
+    <div class="note">表头 <b>12px/500 无大写 + --text-tertiary #5D666F</b>（5.86:1）；分隔用 hairline #E6EAEF；数字列 <b>tabular-nums 等宽</b>；方法徽章圆角 2px，钢蓝浅底。</div>
+  </div>
+
+  <!-- 5 状态徽章 -->
+  <div class="cell-label">状态徽章<br><small>成功 / 中性标签</small></div>
+  <div class="pane old old-side">
+    <span class="old-badge"><span class="old-dot"></span>运行中</span>
+    <span class="old-method get" style="width:auto;padding:0 8px">MOCK</span>
+    <div class="note">成功徽章与「开启」开关共用同一绿 <b>#10b981</b>，与运行状态点同色，语义撞车。</div>
+  </div>
+  <div class="pane new new-side">
+    <span class="new-badge"><span class="new-dot" style="background:#186B45"></span>运行中</span>
+    <span class="new-tag">MOCK</span>
+    <div class="note">绿色<b>只归 --success</b>；类型/来源类徽章<b>去色</b>为中性 tag（--surface-sunken + --text-secondary）。品牌色不再做填充。</div>
+  </div>
+
+  <!-- 6 开关 -->
+  <div class="cell-label">开关<br><small>开 / 关</small></div>
+  <div class="pane old old-side">
+    <span class="old-switch"></span>
+    <span class="old-switch off"></span>
+    <div class="note"><b>开启 = 绿色 #10b981</b>（读成"成功提示"）。尺寸 36×20。</div>
+  </div>
+  <div class="pane new new-side">
+    <span class="new-switch"></span>
+    <span class="new-switch off"></span>
+    <div class="note">开启 = <b>品牌钢蓝 --brand #255487</b>（=可交互状态）；关闭 = --border-strong。尺寸 30×17，滑块 <b>ease-out-quart</b> 无回弹。</div>
+  </div>
+
+  <!-- 7 空态 -->
+  <div class="cell-label">空态<br><small>图标 + 一句话 + 动作</small></div>
+  <div class="pane old old-side" style="display:block">
+    <div class="old-empty">
+      <div class="ring">∅</div>
+      <strong>暂无接口</strong>
+      <p>点击右上角「新建接口」开始</p>
+    </div>
+    <div class="note">虚线圆 + <b>#94a3b8</b> 说明文字（对比不足）。</div>
+  </div>
+  <div class="pane new new-side" style="display:block">
+    <div class="new-empty">
+      <div class="box">∅</div>
+      <strong>暂无接口</strong>
+      <p>点击右上角「新建接口」开始</p>
+    </div>
+    <div class="note">48px 方形容器（--surface-sunken + hairline），说明文字 <b>--text-tertiary</b>，标题 <b>16px/600</b>。</div>
+  </div>
+
+  <!-- 8 代码块 -->
+  <div class="cell-label">代码块<br><small>请求 / 响应示例</small></div>
+  <div class="pane old old-side" style="display:block">
+    <div class="old-code">
+      <div><span class="c">// 响应示例</span></div>
+      <div><span class="k">"id"</span>: <span class="n">1024</span>,</div>
+      <div><span class="k">"status"</span>: <span class="s">"ok"</span></div>
+    </div>
+    <div class="note"><b>浅底 #f8fafc + 单色 #475569</b>（globals <code>.codeBlock</code>）：与配置表单难以区分；无语法着色，代码和配置读起来一样。</div>
+  </div>
+  <div class="pane new new-side" style="display:block">
+    <div class="new-code">
+      <div><span class="c">// 响应示例</span></div>
+      <div><span class="k">"id"</span>: <span class="n">1024</span>,</div>
+      <div><span class="k">"status"</span>: <span class="s">"ok"</span></div>
+    </div>
+    <div class="note"><b>明暗主题下恒为深底 --code-bg #0C1016</b>：与配置表单一眼可分，注释对比 5.26:1。</div>
+  </div>
+
+  <!-- 9 浮层卡片 -->
+  <div class="cell-label">浮层卡片<br><small>下拉 / 指标浮层</small></div>
+  <div class="pane old old-side">
+    <div class="old-pop">
+      <div class="t">QPS 峰值</div>
+      <div class="big">1,284</div>
+      <div class="m">较昨日 +12.4%</div>
+    </div>
+    <div class="note">圆角 <b>16px</b> + <b>shadow-xl 重阴影</b>；标题 <b>全大写</b>；大数字 32px/800（英雄指标味）。</div>
+  </div>
+  <div class="pane new new-side">
+    <div class="new-pop">
+      <div class="t">QPS 峰值</div>
+      <div class="big">1,284</div>
+      <div class="m">较昨日 +12.4%</div>
+    </div>
+    <div class="note">圆角 <b>6px</b> + <b>1px 描边 + 轻浮层阴影</b>（只给真浮层）；标题无大写；数字 <b>等宽 16px/500</b>（回归工具观感）。</div>
+  </div>
+</div>
+
+<section style="padding:4px 32px 56px;">
+  <h2 style="font-size:15px; margin:0 0 4px;">深色主题速览（右栏方案在 dark 下的表现）</h2>
+  <p style="font-size:12px; color:#5d666f; margin:0 0 12px; max-width:100ch; line-height:1.6;">
+    验证焦点环、状态色、主按钮在深色下同样成立。<strong>深色不是反转</strong>：主按钮改「亮墨实底 + 深字」，品牌色提亮为 <code>#6C99CB</code>，
+    表面越靠上层越亮（<code>#06080C → #12161B → #1E2329</code>），层级靠明度差 + 描边而非阴影。
+    数值取自 <code>tokens.css</code> v2.1 <code>[data-theme='dark']</code>，同样由 <code>verify-token-mirror.sh</code> 校验。
+  </p>
+  <div class="dark-scope" style="border-radius:8px; padding:18px; display:flex; gap:16px; flex-wrap:wrap; align-items:center;">
+    <div class="d-card">
+      <div style="font-size:11px; color:var(--text-tertiary);">表面阶梯</div>
+      <div style="font-size:13px; color:var(--text-secondary); margin-top:6px;">卡片 <code style="color:var(--text-tertiary)">--surface-default</code> + 描边 <code style="color:var(--text-tertiary)">--border-subtle</code></div>
+    </div>
+    <button class="d-btn" style="background:var(--control-primary-bg); color:var(--control-primary-fg);">主按钮（亮墨）</button>
+    <button class="d-btn" style="background:var(--surface-default); color:var(--text-primary); border-color:var(--border-default);">次按钮</button>
+    <input class="d-input" value="聚焦环 #6C99CB" />
+    <span class="d-pill" style="background:var(--success-subtle); color:var(--success-text);">● 运行中</span>
+    <span class="d-pill" style="background:var(--danger-subtle); color:var(--danger);">● 失败</span>
+    <span class="d-switch"></span>
+  </div>
+</section>
+</body>
+</html>

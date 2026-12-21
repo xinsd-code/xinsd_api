@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-zcode-design>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title></title>
+<style>
+{{BOARD_CSS}}
+</style>
+</head>
+<body>
+
+<div class="canvas-viewport" id="viewport">
+  <div class="canvas-world" id="world"></div>
+</div>
+
+<div class="zoom-controls">
+  <button class="zoom-btn" id="zoomOut" aria-label="">&#8722;</button>
+  <div class="zoom-label" id="zoomLabel">100%</div>
+  <button class="zoom-btn" id="zoomIn" aria-label="">+</button>
+  <button class="zoom-btn" id="zoomReset" title="" aria-label="">&#8962;</button>
+</div>
+
+<div class="coord-indicator" id="coordIndicator">0, 0</div>
+
+<div class="kbd-hint" id="kbdHint"></div>
+
+<style id="af-css">
+{{CANVAS_AF_CSS}}
+</style>
+<script id="af-core" data-af-core>
+{{CANVAS_AF_CORE}}
+</script>
+<script>
+{{CANVAS_ENGINE_JS}}
+</script>
+<script>
+{{CANVAS_BUILD_JS}}
+</script>
+</body>
+
+</html>

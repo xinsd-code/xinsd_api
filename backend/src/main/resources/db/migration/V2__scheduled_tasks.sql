@@ -1,0 +1,21 @@
+CREATE TABLE IF NOT EXISTS scheduled_tasks (
+  id VARCHAR(32) PRIMARY KEY,
+  name VARCHAR(255) NOT NULL,
+  description TEXT,
+  cron VARCHAR(128) NOT NULL,
+  enabled TINYINT NOT NULL DEFAULT 0,
+  api_type VARCHAR(32) NOT NULL,
+  api_id VARCHAR(32) NOT NULL,
+  run_params JSON,
+  mappings JSON,
+  database_sink JSON,
+  redis_sink JSON,
+  xxl_job_id INT NULL,
+  last_run_at VARCHAR(40),
+  last_run_status VARCHAR(16),
+  last_run_message TEXT,
+  workspace_id VARCHAR(64) DEFAULT 'default-workspace',
+  owner_id VARCHAR(64) DEFAULT 'default-user',
+  created_at VARCHAR(40) NOT NULL,
+  updated_at VARCHAR(40) NOT NULL
+);

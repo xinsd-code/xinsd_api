@@ -1,0 +1,30 @@
+{
+  "name": "mock-api-temp",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=20 <21"
+  },
+  "scripts": {
+    "dev": "node scripts/bind-host.js dev",
+    "build": "next build",
+    "start": "node scripts/bind-host.js start",
+    "lint": "eslint",
+    "test:golden": "npx --yes tsx --test tests/golden-engine.test.ts"
+  },
+  "dependencies": {
+    "@xyflow/react": "^12.12.0",
+    "nanoid": "^3.3.11",
+    "next": "16.1.6",
+    "react": "19.2.3",
+    "react-dom": "19.2.3"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "16.1.6",
+    "typescript": "^5"
+  }
+}

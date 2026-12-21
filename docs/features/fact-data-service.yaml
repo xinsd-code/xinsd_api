@@ -1,0 +1,1076 @@
+# 数据服务三模块复合功能事实表（数据库实例 DBINST + 查询资产 QUERY + 自然语言取数 NL2D）
+# 证据三栏独立：source_evidence（源码推断）/ runtime_observations（运行观察）/ business_confirmations（业务确认），不互充。
+# 基线无 git，以扫描日期 + 文件路径 + symbol 定位；行号仅辅助、可能漂移。
+# 跨模块共享规则以「shared rule：see F-XXX-*」引用不展开；workspace 隔离不一致统一挂 GAP-11 cross-ref 不重复展开。
+
+module: data-service
+module_title: 数据服务（数据库实例 DBINST / 查询资产 QUERY / 自然语言取数 NL2D）
+baseline: 2026-11-07 扫描；本工作区无 git/SVN，证据以「文件路径 + symbol」定位，行号辅助。
+
+features:
+
+  # ==================== 数据库实例 DBINST ====================
+
+  - feature_id: F-DBINST-LIST
+    name: 数据库实例列表
+    module: dbinst
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/database-instances"]
+      ui_entry: 侧边栏「资源配置 → 数据库实例」
+      evidence:
+        - file: frontend/src/app/database-instances/page.tsx
+          symbol: page
+          note: PanelMode overview/create/edit/detail；实例列表卡片；「新增→验证→浏览→查询」引导文案
+    backend:
+      apis: ["GET /api/database-instances"]
+      permission: 会话 + workspace 过滤（security/SessionFilter 会话；DatabaseInstanceService#list，workspaceId 缺省 "default-workspace"）
+      rules:
+        - summary 不解密凭据；坏密文只丢展示地址不中断列表（backend/src/main/java/com/xinsd/apiforge/module/databaseinstance/DatabaseInstanceService.java#list 57 行注释）
+        - 实例按 workspace 隔离（database_instances 有 workspace_id 列）；其他数据服务模块隔离口径不一致见 GAP-11
+      states: []
+      exceptions:
+        - "401 {\"error\":\"未登录或会话已过期，请先访问 /api/auth/init 初始化会话\"}（security/SessionFilter.java#doFilterInternal）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/databaseinstance/DatabaseInstanceService.java
+          symbol: DatabaseInstanceService#list
+          note: 只读，无专门错误码
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions:
+      - workspaceId 缺省 "default-workspace" 的口径是否与前端会话上下文一致，待核对
+    related_manual_pages: ["docs/manual/data-service.md"]
+    related_test_cases: ["TC-DBINST-01"]
+    runtime_observations:
+      - environment: 本机隔离环境 backend 8080 + frontend 3000（2026-11-07）
+        role: 匿名会话（登录未启用模式）
+        data: 本机开发库既有数据（类型统计 MySQL 1 / Redis 1）
+        actions: 浏览器走查访问 /database-instances 列表页
+        observed_result: 页面正常渲染、数据加载正常；类型统计与「新增→验证→浏览→查询」引导可见，无白屏/报错
+        evidence_paths: ["docs/evidence/shots-20261107/12-database-instances.png"]
+        execution_status: 通过（走查级，非全功能回归）
+    business_confirmations: []
+
+  - feature_id: F-DBINST-CREATE
+    name: 创建数据库实例
+    module: dbinst
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/database-instances"]
+      ui_entry: 实例页新建向导（表单：类型 mysql/pgsql/redis/mongo、connectionUri、账号密码）
+      evidence:
+        - file: frontend/src/app/database-instances/page.tsx
+          symbol: page
+          note: POST /api/database-instances（body 经 lib/database-instances.ts sanitizeDatabaseInstanceInput）
+    backend:
+      apis: ["POST /api/database-instances"]
+      permission: 会话
+      rules:
+        - 入参 DatabaseInstanceRequest{name,type,connectionUri,username,password,metricMappings,semanticModel,enabledTables}；sanitize：类型限 mysql/pgsql/mongo/redis（TYPES），非法类型回退 mysql（DatabaseInstanceService#sanitize 473-490）
+        - 连接地址格式：mysql 须 jdbc:mysql:// 开头、pgsql 须 jdbc:postgresql:// 开头、mongo 须 mongodb（+/srv 可）开头；SQL 库须含 host/port/database（DatabaseInstanceService#validate 491-520）
+        - SQL 库（mysql/pgsql）用户名必填；mongo 置空账号密码（sanitize 479-484）
+        - 创建即连接探测：ExternalDatabaseClient#verify（SELECT 1 / mongo ping / redis ping），失败 400 且 evict 本次连接池清理滞留（ExternalDatabaseClient#verify 76-92 注释）
+        - password/connectionUri 经 CryptoService 加密落库；ownerId/workspaceId 取会话（DatabaseInstanceService#encrypt 458-461）
+      states: 表单草稿（前端）→ 创建（连接探测通过 → database_instances 插入，凭据加密）→ 可用实例
+      exceptions:
+        - "400 \"请输入实例名称\" / \"请输入连接地址\" / \"SQL 数据库用户名不能为空\""
+        - "400 \"连接地址格式不正确，应以 jdbc:mysql:// 开头\"（pgsql 同构 / mongodb 同构文案）"
+        - "400 \"连接地址中缺少 host、port 或 database 信息\""
+        - "400 连接探测失败（ExternalDatabaseClient#verify 返回 ok:false，message 为底层异常信息经脱敏）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/databaseinstance/DatabaseInstanceService.java
+          symbol: DatabaseInstanceService#create / validate / sanitize
+          note: 201 返回实体
+        - file: backend/src/main/java/com/xinsd/apiforge/integration/ExternalDatabaseClient.java
+          symbol: ExternalDatabaseClient#verify
+          note: 连接探测与失败 evict 清理
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions:
+      - 非法类型静默回退 mysql 是有意容错还是应报错，待业务确认
+    related_manual_pages: ["docs/manual/data-service.md"]
+    related_test_cases: ["TC-DBINST-01", "TC-DBINST-02", "TC-DBINST-03"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-DBINST-GET
+    name: 数据库实例详情
+    module: dbinst
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/database-instances"]
+      ui_entry: 列表卡片点击进入详情（Schema 树、开放表编辑器、字段语义展示、SQL 直查）
+      evidence:
+        - file: frontend/src/app/database-instances/page.tsx
+          symbol: page
+          note: GET /api/database-instances/{id}；详情含 metricMappings 派生展示（getEffectiveDatabaseMetricMappings）
+    backend:
+      apis: ["GET /api/database-instances/{id}"]
+      permission: 会话 + requireAccess（workspace 不符 403 "Forbidden"，DatabaseInstanceService#requireAccess 276-284）
+      rules:
+        - 响应 password/connectionUri 掩码（cryptoService.maskSecret，374-382；Mongo 脱敏展示地址保留用户名掩码口令）
+      states: []
+      exceptions:
+        - "403 \"Forbidden\"（跨 workspace）"
+        - "404 实例不存在"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/databaseinstance/DatabaseInstanceService.java
+          symbol: DatabaseInstanceService#get / requireAccess / maskSecret
+          note: 只读
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/data-service.md"]
+    related_test_cases: ["TC-DBINST-04", "TC-DBINST-11"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-DBINST-UPDATE
+    name: 更新数据库实例
+    module: dbinst
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/database-instances"]
+      ui_entry: 实例编辑表单（password/connectionUri 回显掩码；未保存守卫）
+      evidence:
+        - file: frontend/src/app/database-instances/page.tsx
+          symbol: page
+          note: PUT /api/database-instances/{id}
+    backend:
+      apis: ["PUT|PATCH /api/database-instances/{id}"]
+      permission: 会话 + requireAccess
+      rules:
+        - 密码/连接地址为掩码或空 = 沿用原值；Mongo 脱敏展示地址同样视为沿用（DatabaseInstanceService 98-106，keepOriginalConnectionUri 431-436）
+        - 更新前重连验证（verify 失败中止，同 create）；更新成功后 databaseClient.evict(id) 清连接池（120 行）
+      states: 已保存实例 → 更新（重连验证 → 主表更新 → 连接池重建）
+      exceptions:
+        - 同 F-DBINST-CREATE 的 400 系列（合并后校验 + 连接探测）
+        - "403 \"Forbidden\"（跨 workspace）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/databaseinstance/DatabaseInstanceService.java
+          symbol: DatabaseInstanceService#update / keepOriginalConnectionUri
+          note: 掩码沿用语义防止把掩码字符串当真实凭据写库
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/data-service.md"]
+    related_test_cases: ["TC-DBINST-04"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-DBINST-DELETE
+    name: 删除数据库实例
+    module: dbinst
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/database-instances"]
+      ui_entry: 实例列表/详情删除按钮（确认弹窗）
+      evidence:
+        - file: frontend/src/app/database-instances/page.tsx
+          symbol: page
+          note: DELETE /api/database-instances/{id}
+    backend:
+      apis: ["DELETE /api/database-instances/{id}"]
+      permission: 会话 + requireAccess
+      rules:
+        - 先 DependencyService#requireInstanceDeletable：被 DB API / 编排 / 定时任务 sink / 正式接口 Redis 缓存引用时拒绝（DependencyService 32 行注释及 286-291 redisInstanceId）
+        - 删除记录 + databaseClient.evict(id)
+      states: 已保存实例 → 删除（引用存在时拒绝并保持不变）
+      exceptions:
+        - "404 实例不存在"
+        - "400 引用拒绝（DependencyService 删除保护文案，逐引用方拼接）"
+        - "403 \"Forbidden\"（跨 workspace）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/databaseinstance/DatabaseInstanceService.java
+          symbol: DatabaseInstanceService#delete
+          note: @Transactional 依赖删除保护
+        - file: backend/src/main/java/com/xinsd/apiforge/module/dependency/DependencyService.java
+          symbol: DependencyService#requireInstanceDeletable
+          note: 引用来源含定时任务 databaseSink/redisSink 与正式接口 Redis 缓存
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/data-service.md"]
+    related_test_cases: ["TC-DBINST-05"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-DBINST-VALIDATE
+    name: 连接验证（测试连接）
+    module: dbinst
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/database-instances"]
+      ui_entry: 实例表单「测试连接」按钮（ValidationState success/error 三态）
+      evidence:
+        - file: frontend/src/app/database-instances/page.tsx
+          symbol: page
+          note: POST /api/database-instances/validate
+    backend:
+      apis: ["POST /api/database-instances/validate"]
+      permission: 会话
+      rules:
+        - 同 update 的「掩码沿用」逻辑（validateEndpoint 132-162）；连接探测 ExternalDatabaseClient#verify（SELECT 1 / ping）
+        - 返回 {message,signature}；signature 为客户端原表单（密码统一掩码）的固定键序 JSON（signature 522-532），供前端本地签名比对
+      states: []
+      exceptions:
+        - "400 校验/探测失败（ok:false，message 为底层异常信息经脱敏）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/databaseinstance/DatabaseInstanceService.java
+          symbol: DatabaseInstanceService#validateEndpoint / signature
+          note: 不落库，只探测
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/data-service.md"]
+    related_test_cases: ["TC-DBINST-01", "TC-DBINST-02"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-DBINST-ENABLED-TABLES
+    name: 开放表白名单管理（enabled_tables）
+    module: dbinst
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/database-instances"]
+      ui_entry: 实例详情开放表编辑器（OpenTablesEditor，启用后提示「仅允许 DB API 与 NL2DATA 访问所选表」；从空到非空有确认弹窗）
+      evidence:
+        - file: frontend/src/app/database-instances/page.tsx
+          symbol: OpenTablesEditor
+          note: PUT /api/database-instances/{id}/enabled-tables
+    backend:
+      apis: ["PUT /api/database-instances/{id}/enabled-tables"]
+      permission: 会话 + requireAccess
+      rules:
+        - 入参 {tables:[...]}；空列表 = 未配置（不限制）；只改开放表不触发连接校验，凭据重新加密落库（DatabaseInstanceService#setEnabledTables 343-350，updateCredentialsOnly 467-471）
+        - 执行漏斗（三处，统一拦截口径）：① SQL 查询 ExternalDatabaseClient#query → ensureTablesAllowed（139-165，大小写不敏感）；② upsert 写入 upsertRelational/upsertRelationalBatch/upsertMongo（934/961/1035 各自 ensureTablesAllowed）；③ NL2Data schema 过滤 DatabaseInstanceService#filterSchemaToEnabled（353-372）
+        - 拦截文案（漏斗①②原文）：「表 <表名> 未在该数据库实例中开放；请在数据库实例的结构浏览中激活后再使用」（ExternalDatabaseClient#ensureTablesAllowed）
+      states: 未配置（不限制）→ 已配置白名单（三处执行漏斗收窄访问范围）
+      exceptions:
+        - "403 \"Forbidden\"（跨 workspace）"
+        - "400 \"表 <表名> 未在该数据库实例中开放；请在数据库实例的结构浏览中激活后再使用\"（执行侧命中白名单外表）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/databaseinstance/DatabaseInstanceService.java
+          symbol: DatabaseInstanceService#setEnabledTables / filterSchemaToEnabled
+          note: 白名单存储为 enabled_tables JSON 列
+        - file: backend/src/main/java/com/xinsd/apiforge/integration/ExternalDatabaseClient.java
+          symbol: ExternalDatabaseClient#ensureTablesAllowed / #allowedTables
+          note: 大小写不敏感；漏斗①②
+      no_ui_note: ""
+    gaps:
+      - 白名单按「表」设计：Redis/Mongo 的结构浏览 query/preview 不受 enabledTables 约束（GAP-10，待确认边界）
+    requirement_ids: []
+    open_questions:
+      - 白名单是否应覆盖结构浏览入口（当前为配置入口豁免），与「仅允许 DB API 与 NL2DATA 访问所选表」的 UI 提示口径是否一致，待业务确认
+    related_manual_pages: ["docs/manual/data-service.md"]
+    related_test_cases: ["TC-DBINST-06", "TC-DBINST-07", "TC-DBINST-09"]
+    runtime_observations: []
+    business_confirmations:
+      - subject: 开放表白名单三处执行漏斗口径（query / upsert / NL2Data schema）
+        status: 待确认
+        confirmed_by: ""
+        basis: 源码证据符合三处漏斗；无业务材料直接依据
+
+  - feature_id: F-DBINST-SCHEMA
+    name: 结构浏览（Schema）
+    module: dbinst
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/database-instances"]
+      ui_entry: 实例详情 Schema 树（表/列/类型/主键/注释；schemaLoading 态）
+      evidence:
+        - file: frontend/src/app/database-instances/page.tsx
+          symbol: page
+          note: GET /api/database-instances/{id}/schema
+    backend:
+      apis: ["GET /api/database-instances/{id}/schema"]
+      permission: 会话 + requireAccess
+      rules:
+        - ExternalDatabaseClient#schema 按类型分发：mysql information_schema / pgsql pg_catalog / mongo 采样推断 / redis SCAN（94-103）
+      states: []
+      exceptions:
+        - "400 \"不支持的数据源类型\""
+        - "403 \"Forbidden\"（跨 workspace）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/integration/ExternalDatabaseClient.java
+          symbol: ExternalDatabaseClient#schema
+          note: 只读
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/data-service.md"]
+    related_test_cases: ["TC-DBINST-09", "TC-DBINST-10"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-DBINST-PREVIEW
+    name: 表/Key 预览
+    module: dbinst
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/database-instances"]
+      ui_entry: 结构浏览面板点击表/Key 预览数据
+      evidence:
+        - file: frontend/src/app/database-instances/page.tsx
+          symbol: page
+          note: GET|POST /api/database-instances/{id}/preview
+    backend:
+      apis: ["GET|POST /api/database-instances/{id}/preview"]
+      permission: 会话 + requireAccess
+      rules:
+        - 入参 query ?name= 或 body {name}；缺名 400「缺少要预览的表名或 Key 名」（DatabaseInstanceService 168-178）
+        - SQL 预览 SELECT * FROM <表> LIMIT 50，表名经 quoteIdentifier 标识符合法性校验（868-882）
+        - 不做 enabledTables 过滤（仅标识符合法性校验），见 GAP-10
+      states: []
+      exceptions:
+        - "400 \"缺少要预览的表名或 Key 名\""
+        - "403 \"Forbidden\"（跨 workspace）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/databaseinstance/DatabaseInstanceService.java
+          symbol: DatabaseInstanceService#preview（105-124 于 ExternalDatabaseClient）
+          note: preview 属配置入口，白名单豁免口径待确认（GAP-10）
+      no_ui_note: ""
+    gaps:
+      - 任意启用会话可预览白名单外表（表名仅做标识符校验），与开放表「仅允许 DB API 与 NL2DATA 访问」提示存在口径差（GAP-10，待确认）
+    requirement_ids: []
+    open_questions:
+      - preview 是否应纳入 enabledTables 过滤或维持配置入口豁免，待业务确认
+    related_manual_pages: ["docs/manual/data-service.md"]
+    related_test_cases: ["TC-DBINST-09"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-DBINST-QUERY
+    name: 临时 SQL/命令直查（只读）
+    module: dbinst
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/database-instances"]
+      ui_entry: 实例详情 SQL 直查框（预置 SELECT 模板）
+      evidence:
+        - file: frontend/src/app/database-instances/page.tsx
+          symbol: page
+          note: POST /api/database-instances/{id}/query
+    backend:
+      apis: ["POST /api/database-instances/{id}/query"]
+      permission: 会话 + requireAccess
+      rules:
+        - 入参 {query}；SQL 引擎：ensureReadonlySql（单条只读 + 双注释形态黑名单）+ ensureTablesAllowed 开放表白名单（ExternalDatabaseClient#query 126-137）
+        - Mongo：MONGO_BLOCKED_OPERATORS（$out/$merge/$where/$function/$accumulator）+ 白名单命令（ExternalDatabaseClient 56 行）
+        - Redis：REDIS_READONLY 25 命令白名单（get/mget/hget/hgetall/hmget/hkeys/hvals/hlen/lrange/lindex/llen/smembers/scard/zrange/zrevrange/zscore/zcard/zrank/zrevrank/type/ttl/exists/strlen/getrange/scan，49-54）；与已知背景「26 个只读命令」不符（后端探索疑点 5）
+        - 只读校验文案（源码原文，SqlSupport#ensureReadonlySql）：空 SQL「请输入 SQL 语句」；多条语句「当前仅允许执行单条只读 SQL 语句」；非只读开头或命中黑名单「当前仅允许执行只读 SQL 查询」
+      states: []
+      exceptions:
+        - "400 \"请输入 SQL 语句\" / \"当前仅允许执行单条只读 SQL 语句\" / \"当前仅允许执行只读 SQL 查询\""
+        - "400 \"表 <表名> 未在该数据库实例中开放；请在数据库实例的结构浏览中激活后再使用\"（白名单命中）"
+        - "403 \"Forbidden\"（跨 workspace）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/integration/ExternalDatabaseClient.java
+          symbol: ExternalDatabaseClient#query / REDIS_READONLY / MONGO_BLOCKED_OPERATORS
+          note: 漏斗①所在链路
+        - file: backend/src/main/java/com/xinsd/apiforge/integration/SqlSupport.java
+          symbol: SqlSupport#ensureReadonlySql / #ensureReadonlyBody
+          note: 双注释形态还原校验（IN/**/TO 类绕过防护）
+      no_ui_note: ""
+    gaps:
+      - Redis/Mongo 直查不受 enabledTables 约束（白名单按「表」设计；GAP-10）
+    requirement_ids: []
+    open_questions:
+      - Redis 只读命令数实际 25 个，与背景「26 个」不符，待核对背景来源（后端探索疑点 5）
+    related_manual_pages: ["docs/manual/data-service.md"]
+    related_test_cases: ["TC-DBINST-06", "TC-DBINST-08", "TC-DBINST-10"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-DBINST-SEMANTIC-GET
+    name: 读语义模型
+    module: dbinst
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/database-instances", "/database-instances/metrics", "/nl2data（schema 来源）"]
+      ui_entry: 语义配置页（/database-instances/metrics，从实例详情深链进入）加载语义模型
+      evidence:
+        - file: frontend/src/app/database-instances/metrics/page.tsx
+          symbol: page
+          note: GET /api/database-instances/{id}/semantic-model
+    backend:
+      apis: ["GET /api/database-instances/{id}/semantic-model"]
+      permission: 会话 + requireAccess
+      rules:
+        - 存储语义有效（entities 非空）直接返回；否则由 schema + metricMappings 推导快照返回（DatabaseInstanceService#getSemantic 186-194）
+      states: 无显式语义（推导快照）→ 已保存语义（source=manual）→ 返回存储语义
+      exceptions:
+        - "403 \"Forbidden\"（跨 workspace）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/databaseinstance/DatabaseInstanceService.java
+          symbol: DatabaseInstanceService#getSemantic
+          note: 语义模型是 NL2Data NER/SQL 阶段与 metrics 页的共同数据源
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/data-service.md"]
+    related_test_cases: []
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-DBINST-SEMANTIC-GEN
+    name: 生成语义草稿（AI）
+    module: dbinst
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/database-instances/metrics"]
+      ui_entry: 语义配置页「刷新语义模型」按钮（AI 模型选择下拉，chat 类型）
+      evidence:
+        - file: frontend/src/app/database-instances/metrics/page.tsx
+          symbol: page
+          note: POST /api/database-instances/{id}/semantic-model（persist:false，可选 selectedModel；无模型时按 schema 重新生成）
+    backend:
+      apis: ["POST /api/database-instances/{id}/semantic-model"]
+      permission: 会话 + requireAccess
+      rules:
+        - 入参 {persist?,collection?,selectedModel?}；按 collection（缺省取第一个 table 类集合）构建实体草稿并替换同表旧实体（DatabaseInstanceService#generateSemantic 196-239）
+        - persist=true 时落库（updateCredentialsOnly）；persist=false 仅返回草稿不落库
+      states: 草稿（前端可编辑）→ persist=true 落库为语义模型
+      exceptions:
+        - "400 \"当前实例没有可生成语义的表\""
+        - "404 \"选中的表不存在\""
+        - "403 \"Forbidden\"（跨 workspace）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/databaseinstance/DatabaseInstanceService.java
+          symbol: DatabaseInstanceService#generateSemantic
+          note: 副作用 persist=true 时落库；草稿来源可为 AI 或 schema 推导
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions:
+      - AI 生成草稿的质量/模型要求（chat 模型缺失时行为）无业务依据，待核对
+    related_manual_pages: ["docs/manual/data-service.md"]
+    related_test_cases: []
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-DBINST-SEMANTIC-PUT
+    name: 保存语义模型
+    module: dbinst
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/database-instances/metrics"]
+      ui_entry: 语义配置页保存按钮（字段语义编辑器：metricName/description/aliases/semanticRole/calcMode/enableForNer；glossary 术语）
+      evidence:
+        - file: frontend/src/app/database-instances/metrics/page.tsx
+          symbol: page
+          note: PUT /api/database-instances/{id}/semantic-model（成功提示「语义配置已保存」）；sanitizeDatabaseSemanticModel（lib/database-instances.ts）
+    backend:
+      apis: ["PUT /api/database-instances/{id}/semantic-model"]
+      permission: 会话 + requireAccess
+      rules:
+        - SemanticModels#sanitizeSemanticModel 失败 400「语义模型格式不正确。」；保存 source=manual；同步回写 metricMappings（mappingsFromSemantic，241-254）
+      states: 语义模型已保存（source=manual）→ 供 NL2Data NER 候选、DB API 编辑器字段提示等消费
+      exceptions:
+        - "400 \"语义模型格式不正确。\""
+        - "403 \"Forbidden\"（跨 workspace）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/databaseinstance/DatabaseInstanceService.java
+          symbol: DatabaseInstanceService（保存语义模型端点）/ #mappingsFromSemantic
+          note: 语义与指标映射双写保持一致
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/data-service.md"]
+    related_test_cases: []
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-DBINST-MAPPINGS-GET
+    name: 指标映射读取
+    module: dbinst
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/database-instances"]
+      ui_entry: 实例详情指标映射/字段语义展示面板
+      evidence:
+        - file: frontend/src/app/database-instances/page.tsx
+          symbol: page
+          note: GET /api/database-instances/{id}/metric-mappings
+    backend:
+      apis: ["GET /api/database-instances/{id}/metric-mappings"]
+      permission: 会话 + requireAccess
+      rules: []
+      states: []
+      exceptions:
+        - "403 \"Forbidden\"（跨 workspace）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/databaseinstance/DatabaseInstanceService.java
+          symbol: DatabaseInstanceService（指标映射 GET 端点）
+          note: 只读
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/data-service.md"]
+    related_test_cases: []
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-DBINST-MAPPINGS-PUT
+    name: 指标映射保存
+    module: dbinst
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/database-instances"]
+      ui_entry: 实例详情指标映射编辑保存
+      evidence:
+        - file: frontend/src/app/database-instances/page.tsx
+          symbol: page
+          note: PUT /api/database-instances/{id}/metric-mappings
+    backend:
+      apis: ["PUT /api/database-instances/{id}/metric-mappings"]
+      permission: 会话 + requireAccess
+      rules:
+        - Redis 实例 400「Redis 实例不支持指标映射」（263-265）
+        - 保存后由 schema 推导语义快照一并落库（266-273）
+      states: 指标映射更新 → 语义快照同步刷新
+      exceptions:
+        - "400 \"Redis 实例不支持指标映射\""
+        - "403 \"Forbidden\"（跨 workspace）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/databaseinstance/DatabaseInstanceService.java
+          symbol: DatabaseInstanceService（指标映射 PUT 端点）
+          note: 与语义模型互为回写
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/data-service.md"]
+    related_test_cases: []
+    runtime_observations: []
+    business_confirmations: []
+
+  # ==================== 查询资产 QUERY ====================
+
+  - feature_id: F-QUERY-LIST
+    name: 查询资产列表
+    module: query
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/query-library"]
+      ui_entry: 侧边栏「数据服务 → 查询模板与指标」
+      evidence:
+        - file: frontend/src/app/query-library/page.tsx
+          symbol: page
+          note: 列表（搜索 + 类型过滤 全部/查询模板/指标服务）；列：名称与业务问句/类型/验证状态/发布状态
+    backend:
+      apis: ["GET /api/query-library"]
+      permission: 会话 + workspace 隔离（query_assets.workspace_id，QueryAssetService#list 32 行）
+      rules:
+        - config 列加密存储（crypto.encrypt），解密返回
+        - 按当前工作空间隔离；与其他模块隔离口径不一致见 GAP-11
+      states: []
+      exceptions:
+        - "401 会话失效文案（同全局）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/queryasset/QueryAssetService.java
+          symbol: QueryAssetService#list
+          note: 只读
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/data-service.md"]
+    related_test_cases: ["TC-QUERY-01"]
+    runtime_observations:
+      - environment: 本机隔离环境 backend 8080 + frontend 3000（2026-11-07）
+        role: 匿名会话（登录未启用模式）
+        data: 本机开发库既有数据
+        actions: 浏览器走查访问 /query-library 列表页
+        observed_result: 页面正常渲染；类型 tab、验证状态/发布状态列、新建资产入口可见，无白屏/报错
+        evidence_paths: ["docs/evidence/shots-20261107/06-query-library.png"]
+        execution_status: 通过（走查级，非全功能回归）
+    business_confirmations: []
+
+  - feature_id: F-QUERY-CREATE
+    name: 创建查询资产（查询模板/指标服务）
+    module: query
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/query-library", "/nl2data（存为模板入口）"]
+      ui_entry: 查询库「新建资产」；NL2Data 页「保存为模板」（kind:query，仅 MySQL/PostgreSQL 数据源可选，nl2data/page.tsx:162）
+      evidence:
+        - file: frontend/src/app/query-library/page.tsx
+          symbol: AssetEditor
+          note: 表单：基本信息、SQL 模板、自定义参数、指标定义 metric、样例+断言
+    backend:
+      apis: ["POST /api/query-library"]
+      permission: 会话
+      rules:
+        - 入参 QueryAsset{name,kind(query|metric),databaseInstanceId,sqlTemplate,customParams,metric?,examples?,description?,question?}
+        - 校验（QueryAssetService#validate 35-54）：名称 1-255（「名称须为 1～255 个字符」）；kind 限 query/metric；数据源仅 mysql/pgsql（「SQL 模板支持 MySQL 和 PostgreSQL」）且 requireAccess；ensureReadonlySql 只读
+        - 参数 ≤100（「参数不能超过 100 项」）；参数名 [A-Za-z_][A-Za-z0-9_]* 不重复（「参数名不合法或重复」）；类型限 string/integer/number/boolean（「参数类型不支持」）
+        - 参数定义须与 SQL 中 {{变量}} 一一对应（「参数定义须与 SQL 中的 {{变量}} 一一对应」，46 行）
+        - metric 须值列/单位/业务口径（「请填写指标值列、单位和业务口径」）；维度须为结果列名格式（「维度须为结果列名」）
+        - examples ≤20（「最多保存 20 个验证样例」）且断言过 TestAssertions#validate（「请填写样例名称」）
+        - 整体 ≤200000 字符（「查询资产配置过大」）；config 加密落库
+      states: 草稿（NL2Data 携带问句/SQL/数据源/变量创建，不调用模型）→ 已保存（未验证）
+      exceptions:
+        - 见上规则列各 400 文案（源码原文）
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/queryasset/QueryAssetService.java
+          symbol: QueryAssetService#validate
+          note: 201；查询执行沿用 DB API 的参数绑定与只读限制（docs/modules/数据同步与查询服务.md 预期口径一致）
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/data-service.md"]
+    related_test_cases: ["TC-QUERY-01", "TC-QUERY-02", "TC-QUERY-03", "TC-NL2D-08"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-QUERY-GET
+    name: 查询资产详情
+    module: query
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/query-library"]
+      ui_entry: 列表条目「打开」进入编辑器
+      evidence:
+        - file: frontend/src/app/query-library/page.tsx
+          symbol: page
+          note: GET /api/query-library/{id}
+    backend:
+      apis: ["GET /api/query-library/{id}"]
+      permission: 会话 + workspace
+      rules:
+        - 返回 config/verified/publishedApiId/verification
+      states: []
+      exceptions:
+        - "404 \"查询资产不存在\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/queryasset/QueryAssetService.java
+          symbol: QueryAssetService#raw / get
+          note: raw 按 id+workspace_id 过滤
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/data-service.md"]
+    related_test_cases: []
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-QUERY-UPDATE
+    name: 更新查询资产（验证态失效）
+    module: query
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/query-library"]
+      ui_entry: 编辑器保存（发布按钮 dirty || !verified 时 disabled）
+      evidence:
+        - file: frontend/src/app/query-library/page.tsx
+          symbol: page
+          note: PUT /api/query-library/{id}；修改后发布禁用，需重新验证
+    backend:
+      apis: ["PUT /api/query-library/{id}"]
+      permission: 会话 + workspace
+      rules:
+        - 更新即失效验证态：verified_config/verification/verified_at 清空（QueryAssetService#update 59 行）；未发布的修改不影响已发布 DB API（docs/modules/数据同步与查询服务.md 口径）
+      states: 已验证 → 修改（验证态清空，回到未验证）→ 重新 verify 后方可发布
+      exceptions:
+        - "404 \"查询资产不存在\""
+        - 更新校验同 F-QUERY-CREATE 400 系列
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/queryasset/QueryAssetService.java
+          symbol: QueryAssetService#update
+          note: 验证态与 config 一致性是发布硬闸的前提
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/data-service.md"]
+    related_test_cases: ["TC-QUERY-06"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-QUERY-DELETE
+    name: 删除查询资产
+    module: query
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/query-library"]
+      ui_entry: 列表条目删除（确认弹窗）
+      evidence:
+        - file: frontend/src/app/query-library/page.tsx
+          symbol: page
+          note: DELETE /api/query-library/{id}
+    backend:
+      apis: ["DELETE /api/query-library/{id}"]
+      permission: 会话 + workspace
+      rules:
+        - 直接删行（id+workspace 匹配）；0 行删除 404「查询资产不存在」
+        - 不校验/不清理 published_api_id 引用：已发布 DB API 仍存在，资产与接口的关联丢失，再次发布会产生 newCopy（GAP-12）；「删除模板保留已发布接口」与 docs/modules/数据同步与查询服务.md 口径一致
+      states: 已发布资产 → 删除（DB API 保留且继续服务）
+      exceptions:
+        - "404 \"查询资产不存在\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/queryasset/QueryAssetService.java
+          symbol: QueryAssetService#delete（62 行）
+          note: 无 DependencyService 引用登记
+      no_ui_note: ""
+    gaps:
+      - 删除不清理 published_api_id：重复发布将新建 DB API 副本而非更新原接口（GAP-12，行为级待核对）
+    requirement_ids: []
+    open_questions:
+      - 删除已发布资产是否应提示/阻止或提供解绑语义，待业务确认
+    related_manual_pages: ["docs/manual/data-service.md"]
+    related_test_cases: ["TC-QUERY-09"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-QUERY-VERIFY
+    name: 验证样例执行
+    module: query
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/query-library"]
+      ui_entry: 「保存并验证」按钮；验证结果区（断言预期/实际值、错误、预览）
+      evidence:
+        - file: frontend/src/app/query-library/page.tsx
+          symbol: page
+          note: POST /api/query-library/{id}/verify；全部样例通过才能发布（前端发布按钮 disabled 条件 busy||dirty||!verified）
+    backend:
+      apis: ["POST /api/query-library/{id}/verify"]
+      permission: 会话 + workspace
+      rules:
+        - 至少 1 个样例（400「发布前请至少配置一个验证样例」，82 行）
+        - 逐样例经 apis.executeConfig 执行（走只读 + enabledTables 白名单漏斗，shared rule：see F-DBINST-ENABLED-TABLES）
+        - metric 校验值列/维度在结果列中（400「指标值列或维度不在 SQL 结果列中」，88-91 行）
+        - 断言 TestAssertions#evaluate(assertions,200,耗时,output)；单样例失败不中断其余样例，错误信息经 crypto.redact
+        - 结果加密存 verified_config/verification/verified_at（样例全部通过才存 verified_config，失败置 null）
+        - 并发更新保护：UPDATE 带 AND config=? 条件，0 行改 409「验证期间模板已修改，请重新验证」（99-100 行）
+      states: 未验证（verified=null）→ 验证中 → 已验证（verified_config=当前 config）/ 验证失败（verified=null，verification 留详情）
+      exceptions:
+        - "400 \"发布前请至少配置一个验证样例\" / \"指标值列或维度不在 SQL 结果列中\""
+        - "409 \"验证期间模板已修改，请重新验证\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/queryasset/QueryAssetService.java
+          symbol: QueryAssetService#verify
+          note: 预览截断 8000 字符（「…（预览截断）」）
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/data-service.md"]
+    related_test_cases: ["TC-QUERY-04", "TC-QUERY-05"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-QUERY-EXECUTE
+    name: 查询资产参数试运行
+    module: query
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/query-library"]
+      ui_entry: 编辑器「试运行」（结果 {columns,rows,summary}）
+      evidence:
+        - file: frontend/src/app/query-library/page.tsx
+          symbol: page
+          note: POST /api/query-library/{id}/execute
+    backend:
+      apis: ["POST /api/query-library/{id}/execute"]
+      permission: 会话 + workspace + databases.requireAccess（73-78 行）
+      rules:
+        - 走同一 executeConfig 漏斗（只读 + enabledTables，shared rule：see F-DBINST-ENABLED-TABLES）；请求体为模板参数对象
+      states: []
+      exceptions:
+        - "403 \"Forbidden\"（资产或数据源跨 workspace）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/queryasset/QueryAssetService.java
+          symbol: QueryAssetService#execute
+          note: 与 verify 共用执行链路
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/data-service.md"]
+    related_test_cases: []
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-QUERY-PUBLISH
+    name: 发布为 DB API
+    module: query
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/query-library"]
+      ui_entry: 发布对话框（path/method/分组/发布为新接口开关）；已发布后显示关联 DB API path/method，跳转 /db-api?edit=<id>
+      evidence:
+        - file: frontend/src/app/query-library/page.tsx
+          symbol: page
+          note: POST /api/query-library/{id}/publish；发布按钮 disabled 条件（未验证/脏态禁用）
+    backend:
+      apis: ["POST /api/query-library/{id}/publish"]
+      permission: 会话 + workspace
+      rules:
+        - 入参 Publication{path,method,apiGroup,newCopy}；path 须以 / 开头（publish 104-120，事务 + FOR UPDATE 行锁）
+        - 硬闸：必须已验证且 config 与 verified_config 完全一致，否则 409「模板尚未验证，或修改后需要重新验证」（108 行）
+        - newCopy 或首次发布创建新 DB API；否则更新已发布 API（published_api_id）；按配置反查版本（apis.findVersionByConfig）+ 最新版本号（latestPublishedVersion），内容有变才 publishVersion("由查询资产发布：<资产名>")
+        - 返回 {apiId,version,versionSaved,url:"/db-api?edit=<id>"}
+        - 发布后的运行时响应/密钥/版本复用 DB API 既有能力（shared rule：see F-DBAPI-RUNTIME 的版本解析与运行时鉴权）
+      states: 已验证资产 → 发布（关联/新建 DB API + 版本快照）→ 再修改 → 重新验证 → 再次发布（更新同接口或 newCopy）
+      exceptions:
+        - "409 \"模板尚未验证，或修改后需要重新验证\""
+        - "404 \"查询资产不存在\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/queryasset/QueryAssetService.java
+          symbol: QueryAssetService#publish
+          note: path 唯一性检查是否复用 DbApiService#ensurePathAvailable 未在证据中确认，待核对
+      no_ui_note: ""
+    gaps:
+      - publish 的 path 冲突行为（唯一性校验/数据库唯一索引兜底是否生效）未在静态证据中确认，待核对
+    requirement_ids: []
+    open_questions:
+      - 重复发布相同配置不重复增加版本（versionSaved=false）是否符合业务预期，待确认
+    related_manual_pages: ["docs/manual/data-service.md"]
+    related_test_cases: ["TC-QUERY-07", "TC-QUERY-08"]
+    runtime_observations: []
+    business_confirmations: []
+
+  # ==================== 自然语言取数 NL2D ====================
+
+  - feature_id: F-NL2D-CHAT
+    name: 自然语言取数（两阶段 NER→SQL）
+    module: nl2data
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/nl2data"]
+      ui_entry: 侧边栏「数据服务 → 自然语言取数」（数据源/模型双选择器、取数查询、对话区、两阶段上下文面板、结果导出 CSV 含公式注入防护）
+      evidence:
+        - file: frontend/src/app/nl2data/page.tsx
+          symbol: page
+          note: POST /api/nl2data（body 含 messages 历史）；AI 消息含 SQL/摘要/行数/追问建议；两阶段上下文面板展示 NER 与查询生成内容
+    backend:
+      apis: ["POST /api/nl2data"]
+      permission: 会话（Service 内 SessionHolder.require()）
+      rules:
+        - 入参 {selectedModel,databaseInstanceId,messages,currentSql?}；模型/数据源未选 → 「请先在模型管理中配置并选择可用模型。」/「请先选择数据源。」；数据源类型限 mysql/pgsql/mongo（「NL2DATA 暂时仅支持 MySQL、PostgreSQL 和 MongoDB 数据源。」）（Nl2DataService#chat 60-138）
+        - schema 先经 filterSchemaToEnabled 开放表过滤再喂 AI（81 行注释「只把开放出来的表喂给 AI」），配置白名单后 NER 与 SQL 生成都看不见白名单外集合（漏斗③，shared rule：see F-DBINST-ENABLED-TABLES）
+        - 两轮 LLM：NER 提示词 resources/prompts/nl2data-ner.md（候选实体来自 metricMappings 中 enableForNer 字段，按关键词相关度排序、总量 ≤24，nerCandidates 250-287）+ SQL 提示词 resources/prompts/nl2data-agent.md（Schema JSON 截断 8000 字符，compact 306-309）
+        - SQL 空 → 「AI 没有返回可用的 SQL」；mysql/pgsql 过 SqlSupport#ensureNl2DataGuardrails（380-392：禁注释 -- 与 /*、禁 insert|update|delete|drop|alter|truncate|create|grant|revoke 8 类写关键字，大小写不敏感）
+        - 随后 executeSql → SqlCompiler#executeWithPreview（previewLimit=200，实际经 client.query 只读 + 白名单漏斗）
+        - 不自动写历史表（历史由前端显式 POST，见 F-NL2D-HISTORY-CREATE）；返回 message/sql/execution/prompt（含 NER+SQL 两段 prompt 全文）
+      states: 提问 → NER（候选实体）→ SQL 生成 → Guardrail → 执行（只读+白名单）→ 返回结果与 prompt
+      exceptions:
+        - "400 \"请先在模型管理中配置并选择可用模型。\" / \"请先选择数据源。\""
+        - "400 \"NL2DATA 暂时仅支持 MySQL、PostgreSQL 和 MongoDB 数据源。\""
+        - "400 \"AI 没有返回可用的 SQL\""
+        - "400 \"当前回合未通过 Guardrail Agent 校验：SQL 不能包含注释。\" / \"当前回合未通过 Guardrail Agent 校验：SQL 包含危险关键字。\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/nl2data/Nl2DataService.java
+          symbol: Nl2DataService#chat / #nerCandidates
+          note: 副作用：外部 LLM 调用 + 目标库只读查询
+        - file: backend/src/main/java/com/xinsd/apiforge/integration/SqlSupport.java
+          symbol: SqlSupport#ensureNl2DataGuardrails
+          note: Guardrail 文案源码原文
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions:
+      - chat 未把执行 SQL 的错误回灌 LLM 自纠（单轮 NER+SQL 后直接执行，无重试环；与 nl2data-improvement-plan 的改进设想是否落地待核对，后端探索疑点 8）
+      - NER 候选 Hard Limit 当前 24（代码），feature-guide §5 写 16 条，口径不一致待核对
+    related_manual_pages: ["docs/manual/data-service.md"]
+    related_test_cases: ["TC-NL2D-01", "TC-NL2D-02", "TC-NL2D-03", "TC-NL2D-04", "TC-NL2D-05", "TC-NL2D-08"]
+    runtime_observations:
+      - environment: 本机隔离环境 backend 8080 + frontend 3000（2026-11-07）
+        role: 匿名会话（登录未启用模式）
+        data: 本机开发库既有数据（MySQL/PG/MongoDB 数据源 + DeepSeek 模型选择器可见，会话历史有真实记录）
+        actions: 浏览器走查访问 /nl2data 工作台页（未实际执行取数）
+        observed_result: 页面正常渲染；数据源/模型选择器、取数查询入口、会话历史面板可见，无白屏/报错
+        evidence_paths: ["docs/evidence/shots-20261107/05-nl2data.png"]
+        execution_status: 通过（走查级，非全功能回归；仅页面浏览，取数链路未执行）
+    business_confirmations: []
+
+  - feature_id: F-NL2D-EXECUTE
+    name: NL2Data 手动执行 SQL
+    module: nl2data
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/nl2data"]
+      ui_entry: SQL 编辑区「重新执行」按钮
+      evidence:
+        - file: frontend/src/app/nl2data/page.tsx
+          symbol: page
+          note: POST /api/nl2data/execute
+    backend:
+      apis: ["POST /api/nl2data/execute"]
+      permission: 会话
+      rules:
+        - 入参 {databaseInstanceId,sql}；空白分别 400「请先选择数据源。」/「请输入要执行的 SQL。」（execute 140-162）
+        - 同类型限制（mysql/pgsql/mongo）+ 同一 Guardrail（mysql/pgsql）+ 同一只读/白名单漏斗
+      states: []
+      exceptions:
+        - "400 \"请先选择数据源。\" / \"请输入要执行的 SQL。\""
+        - "400 \"NL2DATA 暂时仅支持 MySQL、PostgreSQL 和 MongoDB 数据源。\""
+        - "400 Guardrail 两类文案（同 F-NL2D-CHAT）"
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/nl2data/Nl2DataService.java
+          symbol: Nl2DataService#execute
+          note: 与 chat 共用漏斗
+      no_ui_note: ""
+    gaps: []
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/data-service.md"]
+    related_test_cases: ["TC-NL2D-02", "TC-NL2D-04", "TC-NL2D-05", "TC-NL2D-06"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-NL2D-HISTORY
+    name: 会话历史列表
+    module: nl2data
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/nl2data"]
+      ui_entry: 右侧会话历史面板（点击回填快照：问句/SQL/结果）
+      evidence:
+        - file: frontend/src/app/nl2data/page.tsx
+          symbol: page
+          note: GET /api/nl2data/history
+    backend:
+      apis: ["GET /api/nl2data/history"]
+      permission: 会话
+      rules:
+        - 固定取最近 24 条（historyMapper.findRecent(24)，165-170）
+        - nl2data_history 表无 workspace/user 隔离，任意会话可见全量历史（workspace 隔离口径不一致，GAP-11）
+      states: []
+      exceptions: []
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/nl2data/Nl2DataService.java
+          symbol: Nl2DataService#history
+          note: 只读
+      no_ui_note: ""
+    gaps:
+      - 历史无 workspace/user 隔离，任意会话可读写全量（GAP-11 cross-ref，待产品确认口径）
+    requirement_ids: []
+    open_questions:
+      - 历史是否应按 workspace/用户隔离；feature-guide「持久化到 SQLite」与现 Java 后端（nl2data_history 表）口径不一致，待核对
+    related_manual_pages: ["docs/manual/data-service.md"]
+    related_test_cases: ["TC-NL2D-07"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-NL2D-HISTORY-CREATE
+    name: 会话历史保存（快照落库）
+    module: nl2data
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/nl2data"]
+      ui_entry: 取数成功后自动保存（trigger:ai）与手动执行保存（trigger:manual）；重复 SQL 去重不建新条目（前端逻辑）
+      evidence:
+        - file: frontend/src/app/nl2data/page.tsx
+          symbol: page
+          note: POST /api/nl2data/history（保存快照含 columns/rows）；历史保存失败降级 toast，不把成功取数渲染成错误
+    backend:
+      apis: ["POST /api/nl2data/history"]
+      permission: 会话
+      rules:
+        - 入参 {id,timestamp,sql,…}，id/timestamp/sql 缺一 400「历史记录参数不完整。」（173-175）
+        - engine 非白名单回退 "mysql"；trigger 限 manual|ai（181）
+        - columns/rows 全量 JSON 落库，行数无上限（对比 query_assets 200KB 与 test-case 100KB 限制；后端探索疑点 4），无清理任务
+      states: 取数成功 → 前端 POST 快照 → nl2data_history 落库（含完整结果集）
+      exceptions:
+        - "400 \"历史记录参数不完整。\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/nl2data/Nl2DataService.java
+          symbol: Nl2DataService#createHistory
+          note: 201；服务端不做去重（去重在前端）
+      no_ui_note: ""
+    gaps:
+      - 大结果集快照全量落库可放大存储，无上限/无清理（后端探索疑点 4，待核对）
+    requirement_ids: []
+    open_questions:
+      - 历史快照是否需要行数/体积上限与保留策略，待业务确认
+    related_manual_pages: ["docs/manual/data-service.md"]
+    related_test_cases: ["TC-NL2D-07"]
+    runtime_observations: []
+    business_confirmations: []
+
+  - feature_id: F-NL2D-HISTORY-DEL
+    name: 会话历史删除
+    module: nl2data
+    roles: []
+    implementation_status: 已实现
+    frontend:
+      routes: ["/nl2data"]
+      ui_entry: 历史面板条目删除
+      evidence:
+        - file: frontend/src/app/nl2data/page.tsx
+          symbol: page
+          note: DELETE /api/nl2data/history/{id}
+    backend:
+      apis: ["DELETE /api/nl2data/history/{id}"]
+      permission: 会话
+      rules: []
+      states: []
+      exceptions:
+        - "404 \"会话历史不存在。\""
+      evidence:
+        - file: backend/src/main/java/com/xinsd/apiforge/module/nl2data/Nl2DataService.java
+          symbol: Nl2DataService#deleteHistory（202 行）
+          note: 无 workspace 隔离（同 F-NL2D-HISTORY）
+      no_ui_note: ""
+    gaps:
+      - 无 workspace/user 隔离（GAP-11 cross-ref）
+    requirement_ids: []
+    open_questions: []
+    related_manual_pages: ["docs/manual/data-service.md"]
+    related_test_cases: ["TC-NL2D-07"]
+    runtime_observations: []
+    business_confirmations: []
+
+coverage_summary:
+  total_features: 28   # DBINST 15 + QUERY 8 + NL2D 5
+  with_source_evidence: 28
+  runtime_verified: 3  # 仅浏览类：F-DBINST-LIST、F-QUERY-LIST、F-NL2D-CHAT 经 RUN-WALK-01 页面走查（NL2D 仅页面浏览，取数未执行）
+  business_confirmed: 0 # 全部业务确认项均待确认
+
+# 跨模块校对点备忘（归属其他模块事实表，此处仅记录关联口径）：
+# 1. DB API 版本解析统一规则（指定版本→快照 / null→最新已发布 / 从未发布→实时配置）：shared rule，see F-DBAPI-RUNTIME；查询资产发布返回的 version 与 DB API 版本面板同源。
+# 2. 删除保护（实例被 DB API/编排/定时任务 sink/正式接口 Redis 缓存引用拒绝）：shared rule，see F-DBINST-DELETE 与 DependencyService；查询资产删除不接入该保护（GAP-12）。
+# 3. GAP-10：结构浏览 preview/query 对 Redis/Mongo 不受 enabledTables 约束（后端探索疑点 2）；GAP-11：多模块 workspace 隔离口径不一致（后端探索疑点 1/7；db_apis、nl2data_history 等无隔离而 database_instances/query_assets 有）；GAP-12：查询资产删除不清理 published_api_id（后端探索疑点 3）。
+# 4. NL2Data 历史快照无上限、Redis 只读命令实际 25 个、NER 候选 24 与历史文档 16 的口径差：分别见 F-NL2D-HISTORY-CREATE / F-DBINST-QUERY / F-NL2D-CHAT open_questions。

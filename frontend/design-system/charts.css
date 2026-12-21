@@ -1,0 +1,431 @@
+/* ==========================================================================
+   FORGE · 指标图表组件样式 v1.0
+   QPS 峰值折线图 / 调用量柱状图 · 维度切换 + 自定义时间范围
+   --------------------------------------------------------------------------
+   消费 tokens.css 的 Semantic / Component 层，不出现任何硬编码色值。
+   命名前缀 mc-（metrics chart），避免与 prototype.css 的通用类冲突。
+
+   三条设计约束（与 DESIGN-SYSTEM.md §6 一致，本文件是它的图表补充）：
+   1. 数据序列只用一个颜色：品牌钢蓝。颜色是信号，不是装饰；
+      状态色（danger）只用于「失败」这一个真实异常语义。
+   2. 卡片不用阴影，层级只靠 1px 描边 + 底色明度差。
+      阴影只给真浮层（tooltip 用 --shadow-popover）。
+   3. 所有数字等宽 + tabular-nums，右对齐，单位降一级字号与对比度。
+   ========================================================================== */
+
+
+/* ==========================================================================
+   0 · 文档页骨架（本文件既是组件样式，也是示范页的样式）
+   ========================================================================== */
+body { background: var(--surface-canvas); }
+
+.doc-head {
+  position: sticky; top: 0; z-index: var(--z-sticky);
+  display: flex; align-items: center; gap: var(--space-6);
+  padding: var(--space-5) var(--space-9);
+  background: var(--surface-default);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.doc-mark {
+  width: 26px; height: 26px; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: var(--radius-sm);
+  background: var(--control-primary-bg);
+  color: var(--control-primary-fg);
+  font-family: var(--font-mono); font-size: var(--text-xs);
+}
+.doc-head h1 { font-size: var(--text-lg); font-weight: var(--font-weight-semibold); }
+.doc-head p { margin-top: 2px; font-size: var(--text-xs); color: var(--text-tertiary); }
+.doc-head-tools { margin-left: auto; display: flex; align-items: center; gap: var(--space-4); }
+
+.doc-wrap { max-width: 1240px; margin: 0 auto; padding: var(--space-9) var(--space-7) var(--space-12); }
+
+.doc-section { margin-bottom: var(--space-11); }
+.doc-section-head {
+  display: flex; align-items: baseline; gap: var(--space-5);
+  padding-bottom: var(--space-4); margin-bottom: var(--space-6);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.doc-idx {
+  flex: none;
+  font-family: var(--font-mono); font-size: var(--text-xs);
+  color: var(--text-tertiary); letter-spacing: var(--tracking-caps);
+}
+.doc-section-head h2 { font-size: var(--text-xl); font-weight: var(--font-weight-semibold); }
+.doc-section-head p { margin-left: auto; font-size: var(--text-xs); color: var(--text-tertiary); }
+.doc-note { font-size: var(--text-xs); color: var(--text-tertiary); line-height: var(--line-height-relaxed); }
+.doc-note strong { color: var(--text-secondary); font-weight: var(--font-weight-medium); }
+
+.doc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--space-7); }
+
+
+/* ==========================================================================
+   1 · 通用小组件（按钮 / 分段控件 / 输入 / 标签）
+   ========================================================================== */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-3);
+  height: var(--control-height-md); padding: 0 var(--space-5);
+  border: 1px solid transparent; border-radius: var(--radius-md);
+  font-family: inherit; font-size: var(--text-xs); font-weight: var(--font-weight-medium);
+  line-height: 1; white-space: nowrap; cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out-quart),
+              border-color var(--duration-fast) var(--ease-out-quart),
+              color var(--duration-fast) var(--ease-out-quart);
+}
+.btn--primary { background: var(--control-primary-bg); border-color: var(--control-primary-border); color: var(--control-primary-fg); }
+.btn--primary:hover { background: var(--control-primary-bg-hover); }
+.btn--primary:active { background: var(--control-primary-bg-active); }
+.btn--ghost { background: var(--surface-default); border-color: var(--border-default); color: var(--text-secondary); }
+.btn--ghost:hover { background: var(--surface-hover); border-color: var(--border-strong); color: var(--text-primary); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn[aria-pressed='true'] { background: var(--brand-subtle); border-color: var(--brand-border); color: var(--brand-text); }
+
+/* 分段控件：v2.1 的 .seg —— 轨道下沉、选中项为「白底 + 描边环」，不用品牌色铺底 */
+.seg {
+  display: inline-flex; align-items: center; gap: 2px; padding: 2px;
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+.seg-btn {
+  height: 22px; min-width: 34px; padding: 0 var(--space-4);
+  border: 1px solid transparent; border-radius: var(--radius-sm);
+  background: transparent; font-family: inherit;
+  font-size: var(--text-xs); font-weight: var(--font-weight-medium);
+  color: var(--text-tertiary); cursor: pointer; white-space: nowrap;
+  transition: color var(--duration-fast) var(--ease-out-quart),
+              background-color var(--duration-fast) var(--ease-out-quart);
+}
+.seg-btn:hover { color: var(--text-primary); }
+.seg-btn.is-active {
+  background: var(--surface-default);
+  border-color: var(--border-default);
+  color: var(--text-primary);
+  box-shadow: none;
+}
+.seg-btn.is-active .seg-sub { color: var(--brand-text); }
+.seg-sub { margin-left: var(--space-3); font-family: var(--font-mono); font-size: var(--text-2xs); color: var(--text-disabled); }
+
+/* 输入 */
+.input {
+  height: var(--control-height-md); padding: 0 var(--space-4);
+  border: 1px solid var(--border-field); border-radius: var(--radius-md);
+  background: var(--surface-default); color: var(--text-primary);
+  font-family: var(--font-mono); font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.input:hover { border-color: var(--border-strong); }
+.input:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
+.input--num { width: 64px; text-align: right; }
+
+/* 小标签 */
+.tag {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  height: 18px; padding: 0 var(--space-3);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-xs);
+  background: var(--neutral-subtle); color: var(--text-tertiary);
+  font-size: var(--text-2xs); font-weight: var(--font-weight-medium); white-space: nowrap;
+}
+.tag--danger { background: var(--danger-subtle); border-color: var(--danger-border); color: var(--danger-text); }
+.tag--brand { background: var(--brand-subtle); border-color: var(--brand-border); color: var(--brand-text); }
+
+/* 数据表 */
+.table { width: 100%; border-collapse: collapse; font-size: var(--text-xs); }
+.table caption {
+  padding-bottom: var(--space-4); text-align: left;
+  font-size: var(--text-2xs); color: var(--text-tertiary);
+}
+.table th, .table td { padding: 0 var(--space-4); height: var(--row-height-compact); border-bottom: 1px solid var(--border-hairline); text-align: left; }
+.table th { color: var(--text-tertiary); font-weight: var(--font-weight-medium); white-space: nowrap; }
+.table td { color: var(--text-secondary); }
+/* 数字列取最小宽：否则列会被平均分配，数字之间拉开大片空白 */
+.table th.num, .table td.num { width: 1%; white-space: nowrap; text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.table tbody tr:hover td { background: var(--surface-hover); }
+.table-scroll { max-height: 244px; overflow-y: auto; }
+
+
+/* ==========================================================================
+   2 · 图表面板
+   ========================================================================== */
+.mc-panel {
+  padding: var(--space-7) var(--space-8) var(--space-6);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--surface-default);
+}
+
+/* 面板头：标题 + 维度分段控件 */
+.mc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-8); }
+.mc-title { font-size: var(--text-lg); font-weight: var(--font-weight-semibold); }
+.mc-sub { margin-top: 3px; font-size: var(--text-xs); color: var(--text-tertiary); }
+.mc-sub code { font-size: var(--text-2xs); color: var(--text-secondary); }
+.mc-head-right { display: flex; align-items: center; gap: var(--space-5); flex: none; }
+
+/* 控制条：快捷范围 + 自定义起止时间 + 应用 */
+.mc-controls {
+  display: flex; align-items: center; gap: var(--space-5); flex-wrap: wrap;
+  margin-top: var(--space-6); padding: var(--space-4) 0;
+  border-top: 1px solid var(--border-hairline);
+}
+.mc-controls-label { font-size: var(--text-2xs); color: var(--text-tertiary); white-space: nowrap; }
+.mc-range { display: inline-flex; align-items: center; gap: var(--space-3); }
+.mc-range[hidden] { display: none; }
+.mc-range-arrow { color: var(--text-disabled); font-family: var(--font-mono); font-size: var(--text-xs); }
+.mc-controls-tail { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-4); }
+
+/* 请求参数预览：让「自定义时间传入」这件事在界面上可见、可核对 */
+.mc-req {
+  display: flex; align-items: center; gap: var(--space-4);
+  padding: var(--space-4) var(--space-5); margin-bottom: var(--space-6);
+  border-radius: var(--radius-md);
+  background: var(--code-bg); color: var(--code-fg);
+  font-family: var(--font-mono); font-size: var(--text-2xs);
+  overflow-x: auto;
+}
+/* 任一参数变长（例如加上 compare=previous）都只应横向滚动，不应折行把代码条撑高 */
+.mc-req > span { flex: none; white-space: nowrap; }
+.mc-req-k { color: var(--forge-code-key); }
+.mc-req-v { color: var(--forge-code-string); }
+.mc-req-p { color: var(--forge-code-punct); }
+
+/* 数据带：一条带上下细线的横向数据条（不用统计卡片） */
+.mc-stats {
+  display: flex; align-items: stretch; flex-wrap: wrap;
+  margin-bottom: var(--space-6); padding: var(--space-4) 0;
+  border-top: 1px solid var(--border-hairline);
+  border-bottom: 1px solid var(--border-hairline);
+}
+.mc-stat { display: flex; align-items: baseline; gap: var(--space-4); padding-right: var(--space-7); }
+.mc-stat + .mc-stat { padding-left: var(--space-7); border-left: 1px solid var(--border-hairline); }
+.mc-stat-label { font-size: var(--text-2xs); color: var(--text-tertiary); white-space: nowrap; }
+.mc-stat-value {
+  font-family: var(--font-mono); font-size: var(--text-md);
+  font-weight: var(--font-weight-medium); font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+.mc-stat-value.is-danger { color: var(--danger-text); }
+.mc-stat-value.is-empty { color: var(--text-disabled); }
+.mc-stat-unit { margin-left: 2px; font-size: var(--text-2xs); color: var(--text-tertiary); }
+
+
+/* ==========================================================================
+   3 · 绘图区
+   ========================================================================== */
+.mc-chart { display: flex; gap: var(--space-4); }
+
+.mc-yaxis {
+  flex: none; position: relative; width: 44px; height: 200px;
+  display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end;
+}
+.mc-yaxis span {
+  height: 0; display: flex; align-items: center;
+  font-family: var(--font-mono); font-size: var(--text-2xs);
+  color: var(--text-tertiary); font-variant-numeric: tabular-nums;
+}
+/* 阈值在轴侧的短刻度：只给位置信号，不给数字（数字在控制条里，避免与刻度数字撞行） */
+.mc-yaxis .mc-yaxis-th {
+  position: absolute; right: 0; width: 7px; height: 2px;
+  border-radius: 1px; background: var(--warning);
+}
+
+.mc-scroll { flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; }
+.mc-inner { position: relative; }
+.mc-plot { position: relative; height: 200px; }
+
+/* 网格线：虚线描边，弱于任何数据元素 */
+.mc-grid { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed var(--border-subtle); }
+.mc-grid.is-base { border-top-style: solid; border-top-color: var(--border-default); }
+
+/* 折线 + 面积 */
+.mc-svg { position: absolute; inset: 0; pointer-events: none; }
+.mc-line { fill: none; stroke: var(--brand); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.mc-area { stroke: none; fill: url(#mc-area-grad); }
+.mc-dot { fill: var(--surface-default); stroke: var(--brand); stroke-width: 1.6; }
+.mc-dot-hover { fill: var(--surface-default); stroke: var(--brand); stroke-width: 2; }
+
+/* 告警阈值线 + 峰值标记 */
+/* 告警阈值线：绘图区内只有一条虚线，数值在控制条与轴侧刻度处呈现 */
+.mc-threshold { position: absolute; left: 0; right: 0; height: 0; border-top: 1px dashed var(--warning); }
+/* 峰值标记：锚点落在数据点上，方向由脚本决定（默认向上，贴近顶边时翻转为向下） */
+.mc-peak { position: absolute; display: flex; flex-direction: column-reverse; align-items: center; pointer-events: none; }
+.mc-peak-tag {
+  display: inline-flex; align-items: baseline; gap: var(--space-3);
+  padding: 1px var(--space-3); border-radius: var(--radius-xs);
+  background: var(--brand-subtle); border: 1px solid var(--brand-border); color: var(--brand-text);
+  font-size: var(--text-2xs); font-weight: var(--font-weight-medium); white-space: nowrap;
+}
+.mc-peak-tag b { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: var(--font-weight-medium); }
+.mc-peak-tag.is-danger { background: var(--danger-subtle); border-color: var(--danger-border); color: var(--danger-text); }
+.mc-peak-stem { width: 0; height: 10px; border-left: 1px dashed var(--brand-border); }
+
+/* 柱状 */
+.mc-bars { position: absolute; inset: 0; display: flex; align-items: flex-end; }
+.mc-col { position: relative; flex: none; height: 100%; display: flex; align-items: flex-end; justify-content: center; }
+.mc-col.is-hover { background: var(--surface-hover); }
+.mc-bar { display: flex; flex-direction: column; justify-content: flex-start; overflow: hidden; border-radius: var(--radius-xs) var(--radius-xs) 0 0; background: var(--brand); }
+/* 柱帽：只在「该桶失败率越过阈值」时出现。柱体本身不带任何失败着色——
+   否则每根柱都有一点红，红就不再是信号（v2.1「颜色是信号」）。 */
+.mc-bar-cap { flex: none; width: 100%; height: 4px; background: var(--danger); }
+.mc-bar-zero { width: 100%; height: 1px; background: var(--border-default); }
+
+/* ---------- 调用量图 · 双栏结构 ----------
+   上栏（180px）回答「哪根柱有问题」，下栏（48px）回答「问题多大」。
+   两栏共享同一套列宽、同一个横向滚动容器与同一条悬停游标，
+   所以「同一时刻」这件事在视觉上是天然对齐的，不需要第二个时间轴。 */
+.mc-plots { position: relative; }
+.mc-axiscol { position: relative; flex: none; width: 44px; display: flex; flex-direction: column; }
+.mc-yaxis--sub { height: 48px; margin-top: 12px; }
+.mc-yaxis--sub span { color: var(--text-tertiary); }
+
+/* 副栏：失败率条带 */
+.mc-subplot { position: relative; height: 48px; margin-top: 12px; }
+/* 分隔线画在副栏上沿之内 7px 处，避免 border 参与盒模型把两栏推歪 1px */
+.mc-subplot::before {
+  content: ''; position: absolute; top: -7px; left: 0; right: 0; height: 1px;
+  background: var(--border-hairline);
+}
+.mc-failbars { position: absolute; inset: 0; display: flex; align-items: flex-end; }
+/* 失败率常态是中性色（它只是被记录，不构成信号）；只有越过阈值才转 danger */
+.mc-failbar { flex: none; height: 100%; display: flex; align-items: flex-end; justify-content: center; }
+.mc-failbar.is-hover { background: var(--surface-hover); }
+.mc-failbar i {
+  /* 比主栏柱窄：副栏读起来是「刻度」，不会被误读成第二组柱子 */
+  width: 100%; max-width: 8px;
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+  background: var(--border-strong);
+}
+.mc-failbar.is-over i { background: var(--danger); }
+
+/* 对比上一周期：虚线轮廓柱，比当前柱宽 8px，两侧各露 4px，
+   所以「比上期多还是少」不依赖遮挡关系就能读出来 */
+.mc-ghost {
+  position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: flex-end; justify-content: center;
+  pointer-events: none;
+}
+.mc-ghost i {
+  width: 100%; height: 100%;
+  border: 1px dashed var(--border-strong);
+  border-bottom: none;
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+}
+
+/* hover 十字线 */
+.mc-crosshair { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed var(--border-strong); pointer-events: none; }
+
+/* x 轴 */
+.mc-xaxis {
+  display: flex; align-items: center;
+  margin-top: var(--space-3); padding-top: var(--space-4);
+  border-top: 1px solid var(--border-default);
+}
+.mc-xlabel {
+  flex: none; text-align: center; white-space: nowrap;
+  font-family: var(--font-mono); font-size: var(--text-2xs); color: var(--text-tertiary);
+}
+/* 首尾标签改贴绘图区边界，避免居中导致的左右溢出被滚动容器裁断 */
+.mc-xlabel:first-child { text-align: left; }
+.mc-xlabel:last-child { text-align: right; }
+
+/* 图表脚：图例 + 工具 */
+.mc-foot {
+  display: flex; align-items: center; gap: var(--space-6); flex-wrap: wrap;
+  margin-top: var(--space-6); padding-top: var(--space-4);
+  border-top: 1px solid var(--border-hairline);
+}
+.mc-legend { display: flex; align-items: center; gap: var(--space-6); }
+.mc-legend-item { display: inline-flex; align-items: center; gap: var(--space-3); font-size: var(--text-2xs); color: var(--text-tertiary); }
+.mc-swatch { width: 10px; height: 10px; border-radius: var(--radius-xs); background: var(--brand); }
+.mc-swatch--fail { background: var(--danger); }
+.mc-swatch--failbar { background: var(--border-strong); }
+.mc-swatch--ghost { background: transparent; border: 1px dashed var(--border-strong); }
+.mc-swatch--line { width: 14px; height: 0; border-top: 2px solid var(--brand); border-radius: 0; }
+.mc-swatch--th { height: 0; border-top: 1px dashed var(--warning); border-radius: 0; }
+.mc-legend-item[hidden] { display: none; }
+.mc-foot-tools { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-5); }
+.mc-foot-field { display: inline-flex; align-items: center; gap: var(--space-3); font-size: var(--text-2xs); color: var(--text-tertiary); }
+.mc-scroll-hint { font-size: var(--text-2xs); color: var(--text-disabled); }
+
+/* tooltip：真浮层才用阴影；明暗主题通吃 */
+.mc-tip {
+  position: absolute; top: 0; z-index: var(--z-popover);
+  min-width: 132px; padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--border-default); border-radius: var(--radius-md);
+  background: var(--surface-raised); box-shadow: var(--shadow-popover);
+  pointer-events: none;
+}
+.mc-tip-head {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-5);
+  padding-bottom: var(--space-3); margin-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border-hairline);
+  font-size: var(--text-2xs); color: var(--text-tertiary);
+}
+.mc-tip-head b { font-family: var(--font-mono); color: var(--text-secondary); font-weight: var(--font-weight-medium); }
+.mc-tip-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-6); font-size: var(--text-2xs); color: var(--text-tertiary); }
+.mc-tip-row + .mc-tip-row { margin-top: var(--space-2); }
+.mc-tip-row b { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-primary); font-variant-numeric: tabular-nums; font-weight: var(--font-weight-medium); }
+.mc-tip-row b.is-danger { color: var(--danger-text); }
+.mc-tip-row i { display: inline-block; width: 8px; height: 8px; margin-right: var(--space-3); border-radius: var(--radius-xs); background: var(--brand); vertical-align: 1px; }
+.mc-tip-row i.is-fail { background: var(--danger); }
+
+/* 滚动加载中的批次提示 */
+.mc-batch {
+  position: absolute; top: var(--space-4); z-index: var(--z-sticky);
+  padding: 1px var(--space-4); border: 1px solid var(--border-subtle); border-radius: var(--radius-full);
+  background: var(--surface-raised); font-size: var(--text-2xs); color: var(--text-tertiary);
+}
+
+
+/* ==========================================================================
+   4 · 状态：加载 / 空 / 错误 / 单点
+   ========================================================================== */
+.mc-state {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: var(--space-3); height: 200px; text-align: center;
+}
+.mc-state-title { font-size: var(--text-xs); color: var(--text-secondary); }
+.mc-state-desc { font-size: var(--text-2xs); color: var(--text-tertiary); }
+.mc-state.is-error .mc-state-title { color: var(--danger-text); }
+
+.mc-skeleton { width: 100%; height: 200px; display: flex; align-items: flex-end; gap: var(--space-4); }
+/* 骨架填充用 border-subtle（对白卡 1.33:1）：surface-sunken 只有 1.06:1，投影仪上都看不见 */
+.mc-skeleton i {
+  flex: 1; border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+  background: var(--border-subtle);
+  animation: mc-pulse 1.6s var(--ease-in-out) infinite;
+}
+@keyframes mc-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+
+
+/* ==========================================================================
+   5 · 规格章节
+   ========================================================================== */
+.spec-table { width: 100%; border-collapse: collapse; font-size: var(--text-xs); }
+.spec-table th, .spec-table td { padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--border-hairline); text-align: left; vertical-align: top; }
+.spec-table thead th { color: var(--text-tertiary); font-weight: var(--font-weight-medium); white-space: nowrap; }
+.spec-table td { color: var(--text-secondary); line-height: var(--line-height-snug); }
+.spec-table td:first-child { color: var(--text-primary); white-space: nowrap; }
+.spec-table code {
+  padding: 1px var(--space-3); border-radius: var(--radius-xs);
+  background: var(--neutral-subtle); color: var(--text-primary); font-size: var(--text-2xs);
+}
+.spec-list { margin: 0; padding-left: var(--space-8); font-size: var(--text-xs); color: var(--text-secondary); line-height: var(--line-height-relaxed); }
+.spec-list li + li { margin-top: var(--space-3); }
+.spec-list code { font-size: var(--text-2xs); color: var(--text-primary); }
+.anatomy { border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-default); padding: var(--space-7); }
+.anatomy-legend {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--space-4) var(--space-8);
+  margin: var(--space-8) 0 0; padding: var(--space-7) 0 0;
+  border-top: 1px solid var(--border-hairline);
+  list-style: none;
+}
+.anatomy-legend li { display: flex; gap: var(--space-4); font-size: var(--text-xs); color: var(--text-secondary); line-height: var(--line-height-snug); }
+.anatomy-legend b {
+  flex: none; width: 18px; height: 18px; margin-top: 1px;
+  display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--brand-border); border-radius: var(--radius-full);
+  background: var(--brand-subtle); color: var(--brand-text);
+  font-family: var(--font-mono); font-size: var(--text-2xs); font-weight: var(--font-weight-medium);
+}
+.anatomy-legend strong { color: var(--text-primary); font-weight: var(--font-weight-medium); }
+.anatomy-legend code { font-size: var(--text-2xs); color: var(--text-primary); }
